@@ -178,6 +178,7 @@ namespace memory_manager{
 			uint16_t j = 0;
 
 			if (remainder){
+				[[maybe_unused]]
 				bool const b = reallocate<0>(lnode, remainder,  j++); // guaranteed not nullptr
 
 				assert(b);
