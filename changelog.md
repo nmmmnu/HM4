@@ -448,6 +448,7 @@ Changelog
 -	introduce max word size to 104 bytes for IX*
 -	introduce mask _ for IX*RANGE
 -	New module token_bucket: TBCONSUME, TBCOUNT
+-	Release
 
 ### 1.4.1
 -	implement MySQL RocksDB-like histograms for latency statistics
@@ -459,4 +460,5 @@ Changelog
 -	removing helper module string list, it will be replaced with mumps_pieces module
 -	new module MUMPS piece: PIECECOUNT, PIECEGETALL, PIECEGET, PIECEMGET, PIECEEXISTS, PIECEMEXISTS, PIECESETALL, PIECESET,
 	PIECEDEL, PIECEAPPEND
+-	(Pre) Release
 
