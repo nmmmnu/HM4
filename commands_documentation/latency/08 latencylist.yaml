@@ -1,0 +1,71 @@
+- id:          LATENCYLIST
+  name:        LATENCYLIST
+  usage:       LATENCYLIST
+
+  description: |
+    Returns a human-readable list of subsistems and sensors.
+    The values are machine readable as well, because they are delimited by colons, e.g. ":".
+    If you are using redis-cli, consider using the --raw option for proper formatting.
+    <p><b>Available Sensors in mutable version:</b></p>
+    <table border="1" class="x">
+      <tr>
+        <th>Subsystem</th>
+        <th>Sensor ID</th>
+        <th>Description</th>
+        <th>R/W</th>
+      </tr>
+      <tr>
+        <td>DB</td>
+        <td>0</td>
+        <td>Main Database List</td>
+        <td>Read</td>
+      </tr>
+      <tr>
+        <td>DB</td>
+        <td>1</td>
+        <td>Main Database List</td>
+        <td>Write</td>
+      </tr>
+      <tr>
+        <td>DB</td>
+        <td>10</td>
+        <td>Database Memlist</td>
+        <td>Read</td>
+      </tr>
+      <tr>
+        <td>DB</td>
+        <td>11</td>
+        <td>Database Memlist</td>
+        <td>Write</td>
+      </tr>
+      <tr>
+        <td>DB</td>
+        <td>20</td>
+        <td>Database Disklist</td>
+        <td>Read</td>
+      </tr>
+      <tr>
+        <td>CMD</td>
+        <td>0</td>
+        <td>Commands</td>
+        <td>n/a</td>
+      </tr>
+    </table>
+
+  return_type: string
+  return:      human-readable list of subsistems and sensors
+  version:     1.4.1
+  mutable:     false
+  compatible:  false
+  example:     |
+    127.0.0.1:2000> latencylist
+    DB  :  0 : ALL      : R :
+    DB  :  1 : ALL      : W :
+
+    DB  : 10 : MEMLIST  : R :
+    DB  : 11 : MEMLIST  : W :
+
+    DB  : 20 : DISKLIST : R :
+
+    CMD :  0 : ALL_CMD  :   :
+

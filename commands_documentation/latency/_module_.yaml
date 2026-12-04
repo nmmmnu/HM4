@@ -1,0 +1,191 @@
+id:          LATENCY
+name:        LATENCY
+
+version:     1.4.1
+
+description: |
+  <p>This module provides built-in, low-overhead latency monitoring — tracking operation execution times inside the database using logarithmic latency histograms.</p>
+
+  <p><b>What It Does:</b></p>
+
+  <p><b>1. Tracks internal latency via dedicated sensors</b><br>
+  "Inside" the database, several sensors continuously measure operation latency and record it into histogram-like bucket structures. Database-related sensors maintain separate histograms for read (<code>R</code>) and write (<code>W</code>) operations. You can inspect all available sensors using <b>LATENCYLIST</b>:</p>
+
+  <p><b>Available Sensors in mutable version:</b></p>
+  <table border="1" class="x">
+    <tr>
+      <th>Subsystem</th>
+      <th>Sensor ID</th>
+      <th>Description</th>
+      <th>R/W</th>
+    </tr>
+    <tr>
+      <td>DB</td>
+      <td>0</td>
+      <td>Main Database List</td>
+      <td>Read</td>
+    </tr>
+    <tr>
+      <td>DB</td>
+      <td>1</td>
+      <td>Main Database List</td>
+      <td>Write</td>
+    </tr>
+    <tr>
+      <td>DB</td>
+      <td>10</td>
+      <td>Database Memlist</td>
+      <td>Read</td>
+    </tr>
+    <tr>
+      <td>DB</td>
+      <td>11</td>
+      <td>Database Memlist</td>
+      <td>Write</td>
+    </tr>
+    <tr>
+      <td>DB</td>
+      <td>20</td>
+      <td>Database Disklist</td>
+      <td>Read</td>
+    </tr>
+    <tr>
+      <td>CMD</td>
+      <td>0</td>
+      <td>Commands</td>
+      <td>n/a</td>
+    </tr>
+  </table>
+
+  <p><b>2. Human-readable histogram inspection</b><br>
+  <b>LATENCYHUMAN</b> renders the latency distribution in a readable ASCII table (similar to the <code>INFO</code> command), displaying time buckets, event counts, percentages, and cumulative distribution.</p>
+
+  <p><b>3. Raw bucket export for external visualization</b><br>
+  <b>LATENCYCOUNTERS</b> returns the raw event counts per histogram bucket as an array, allowing you to plot custom charts or ingest metrics into your own monitoring tools.</p>
+
+  <p><b>4. Percentile calculation &amp; event tracking</b><br>
+  You can compute exact latency bounds and inspect total volume without pulling the entire histogram:<br>
+  - <b>LATENCYPERCENTILE</b> calculates a single target percentile (e.g., p50, p95, p99)<br>
+  - <b>LATENCYMPERCENTILE</b> calculates multiple percentiles in a single call<br>
+  - <b>LATENCYCOUNT</b> returns the total number of recorded events for a sensor</p>
+
+  <p><b>5. Counter management</b><br>
+  <b>LATENCYRESET</b> clears all histogram buckets for a sensor, allowing you to start fresh measurement windows.</p>
+
+  <p><b>Use Cases:</b></p>
+  <ul>
+    <li>Diagnosing tail latency spikes (p95 / p99)</li>
+    <li>Comparing in-memory (<code>MEMLIST</code>) vs. disk-backed (<code>DISKLIST</code>) read performance</li>
+    <li>Exporting latency distributions to custom dashboards and alerting pipelines</li>
+    <li>Benchmarking database performance before and after configuration changes</li>
+  </ul>
+
+  <p><b>Tip:</b> When running <b>LATENCYHUMAN</b> via <code>redis-cli</code>, pass the <code>--raw</code> flag so line breaks and column alignment render properly.</p>
+
+example_module:     |
+  127.0.0.1:2000> latencylist
+  DB  :  0 : ALL      : R :
+  DB  :  1 : ALL      : W :
+
+  DB  : 10 : MEMLIST  : R :
+  DB  : 11 : MEMLIST  : W :
+
+  DB  : 20 : DISKLIST : R :
+
+  CMD :  0 : ALL_CMD  :   :
+
+  127.0.0.1:2000> LATENCYHUMAN DB 0
+  [     0 us -     1 us )          0     0.00     0.00
+  [     1 us -     2 us )          0     0.00     0.00
+  [     2 us -     4 us )       1901     0.00     0.00 #
+  [     4 us -     8 us )   23232780    23.41    23.41 ###
+  [     8 us -    16 us )   64881564    65.37    88.78 #########
+  [    16 us -    32 us )    7135644     7.19    95.97 #
+  [    32 us -    64 us )     443452     0.45    96.41 #
+  [    64 us -   128 us )      25884     0.03    96.44 #
+  [   128 us -   256 us )     300641     0.30    96.74 #
+  [   256 us -   512 us )    1306967     1.32    98.06 #
+  [   512 us -     1 ms )    1455477     1.47    99.52 #
+  [     1 ms -     2 ms )     299416     0.30    99.83 #
+  [     2 ms -     4 ms )      79368     0.08    99.91 #
+  [     4 ms -     8 ms )      86870     0.09    99.99 #
+  [     8 ms -    16 ms )       4989     0.01   100.00 #
+  [    16 ms -    33 ms )        502     0.00   100.00 #
+  [    33 ms -    66 ms )         73     0.00   100.00 #
+  [    66 ms -   131 ms )         33     0.00   100.00 #
+  [   131 ms -   262 ms )         17     0.00   100.00 #
+  [   262 ms -   524 ms )         83     0.00   100.00 #
+  [   524 ms -  1.05  s )        186     0.00   100.00 #
+  [  1.05  s -  2.10  s )        183     0.00   100.00 #
+  [  2.10  s -  4.19  s )        113     0.00   100.00 #
+  [  4.19  s -  8.39  s )         38     0.00   100.00 #
+  [  8.39  s - 16.8   s )          3     0.00   100.00 #
+  [ 16.8   s - 33.6   s )          0     0.00   100.00
+  [ 33.6   s - 67.1   s )          0     0.00   100.00
+  [ 67.1   s -     +inf )          0     0.00   100.00
+
+  127.0.0.1:2000> LATENCYHUMAN DB 1
+  [     0 us -     1 us )          0     0.00     0.00
+  [     1 us -     2 us )          5     0.00     0.00 #
+  [     2 us -     4 us )      10044     0.01     0.01 #
+  [     4 us -     8 us )   42151935    39.08    39.09 #####
+  [     8 us -    16 us )   49895629    46.26    85.36 ######
+  [    16 us -    32 us )   10350416     9.60    94.95 #
+  [    32 us -    64 us )    3786052     3.51    98.46 #
+  [    64 us -   128 us )       7906     0.01    98.47 #
+  [   128 us -   256 us )     297017     0.28    98.75 #
+  [   256 us -   512 us )     968187     0.90    99.64 #
+  [   512 us -     1 ms )     325419     0.30    99.95 #
+  [     1 ms -     2 ms )      53851     0.05   100.00 #
+  [     2 ms -     4 ms )       4236     0.00   100.00 #
+  [     4 ms -     8 ms )        543     0.00   100.00 #
+  [     8 ms -    16 ms )        299     0.00   100.00 #
+  [    16 ms -    33 ms )        138     0.00   100.00 #
+  [    33 ms -    66 ms )         19     0.00   100.00 #
+  [    66 ms -   131 ms )          2     0.00   100.00 #
+  [   131 ms -   262 ms )          0     0.00   100.00
+  [   262 ms -   524 ms )          0     0.00   100.00
+  [   524 ms -  1.05  s )          0     0.00   100.00
+  [  1.05  s -  2.10  s )          0     0.00   100.00
+  [  2.10  s -  4.19  s )          0     0.00   100.00
+  [  4.19  s -  8.39  s )          0     0.00   100.00
+  [  8.39  s - 16.8   s )          0     0.00   100.00
+  [ 16.8   s - 33.6   s )          0     0.00   100.00
+  [ 33.6   s - 67.1   s )          0     0.00   100.00
+  [ 67.1   s -     +inf )          0     0.00   100.00
+  127.0.0.1:2000> LATENCYCOUNTERS DB 0
+  0
+  0
+  1901
+  23232806
+  64899843
+  7137022
+  443514
+  25892
+  300650
+  1307230
+  1455748
+  299460
+  79380
+  86872
+  4989
+  502
+  73
+  33
+  17
+  83
+  186
+  183
+  113
+  38
+  3
+  0
+  0
+  0
+  127.0.0.1:2000> LATENCYCOUNT DB 0
+  99289996
+  127.0.0.1:2000> LATENCYPERCENTILE DB 0 95
+  +29.849743530842133
+  127.0.0.1:2000> LATENCYMPERCENTILE DB 0 95 50
+  +29.849715536080513
+  +11.255317039142085

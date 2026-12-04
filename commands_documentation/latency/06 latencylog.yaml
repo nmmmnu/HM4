@@ -1,0 +1,57 @@
+- id:          LATENCYLOG
+  name:        LATENCYLOG
+  usage:       LATENCYLOG
+
+  description: |
+    Returns a human-readable latency histogram in log file as DEBUG.
+    Nothing will be shown if log level is "higher" than DEBUG.
+
+  return_type: OK
+  return:      OK
+  version:     1.4.1
+  mutable:     false
+  compatible:  false
+  example:     |
+    127.0.0.1:2000> latencylist
+    DB  :  0 : ALL      : R :
+    DB  :  1 : ALL      : W :
+
+    DB  : 10 : MEMLIST  : R :
+    DB  : 11 : MEMLIST  : W :
+
+    DB  : 20 : DISKLIST : R :
+
+    CMD :  0 : ALL_CMD  :   :
+
+    127.0.0.1:2000> LATENCYLOG
+    OK
+
+    --- meanwhile in log file ---
+    2026-12-04 10:40:29 [ DEBUG ] Dump all latency histograms:
+    2026-12-04 10:40:29 [ DEBUG ] System DB ID 0 1 events
+    2026-12-04 10:40:29 [ DEBUG ] --begin--
+    2026-12-04 10:40:29 [ DEBUG ] [   256 us -   512 us )          1   100.00   100.00 ##############
+    2026-12-04 10:40:29 [ DEBUG ] ---end---
+    2026-12-04 10:40:29 [ DEBUG ] System DB ID 1 1 events
+    2026-12-04 10:40:29 [ DEBUG ] --begin--
+    2026-12-04 10:40:29 [ DEBUG ] [     4 us -     8 us )          1   100.00   100.00 ##############
+    2026-12-04 10:40:29 [ DEBUG ] ---end---
+    2026-12-04 10:40:29 [ DEBUG ] System DB ID 10 1 events
+    2026-12-04 10:40:29 [ DEBUG ] --begin--
+    2026-12-04 10:40:29 [ DEBUG ] [     1 us -     2 us )          1   100.00   100.00 ##############
+    2026-12-04 10:40:29 [ DEBUG ] ---end---
+    2026-12-04 10:40:29 [ DEBUG ] System DB ID 11 1 events
+    2026-12-04 10:40:29 [ DEBUG ] --begin--
+    2026-12-04 10:40:29 [ DEBUG ] [     4 us -     8 us )          1   100.00   100.00 ##############
+    2026-12-04 10:40:29 [ DEBUG ] ---end---
+    2026-12-04 10:40:29 [ DEBUG ] System DB ID 20 1 events
+    2026-12-04 10:40:29 [ DEBUG ] --begin--
+    2026-12-04 10:40:29 [ DEBUG ] [   256 us -   512 us )          1   100.00   100.00 ##############
+    2026-12-04 10:40:29 [ DEBUG ] ---end---
+    2026-12-04 10:40:29 [ DEBUG ] System CMD ID 0 6 events
+    2026-12-04 10:40:29 [ DEBUG ] --begin--
+    2026-12-04 10:40:29 [ DEBUG ] [   128 us -   256 us )          1    16.67    16.67 ##
+    2026-12-04 10:40:29 [ DEBUG ] [   256 us -   512 us )          3    50.00    66.67 #######
+    2026-12-04 10:40:29 [ DEBUG ] [   512 us -     1 ms )          2    33.33   100.00 ####
+    2026-12-04 10:40:29 [ DEBUG ] ---end---
+

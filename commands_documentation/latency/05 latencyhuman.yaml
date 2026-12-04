@@ -1,0 +1,61 @@
+- id:          LATENCYHUMAN
+  name:        LATENCYHUMAN
+  usage:       LATENCYHUMAN subsystem sensor_id
+  params:
+    items:
+      - k: subsystem
+        v: subsystem
+      - k: sensor_id
+        v: id of the sensor
+
+  description: |
+    Returns a human-readable latency histogram in a format similar to the INFO command.
+    If you are using redis-cli, consider using the --raw option for proper formatting.
+
+  return_type: string
+  return:      human-readable histogram representation
+  version:     1.4.1
+  mutable:     false
+  compatible:  false
+  example:     |
+    127.0.0.1:2000> latencylist
+    DB  :  0 : ALL      : R :
+    DB  :  1 : ALL      : W :
+
+    DB  : 10 : MEMLIST  : R :
+    DB  : 11 : MEMLIST  : W :
+
+    DB  : 20 : DISKLIST : R :
+
+    CMD :  0 : ALL_CMD  :   :
+
+    127.0.0.1:2000> LATENCYHUMAN DB 0
+    [     0 us -     1 us )          0     0.00     0.00
+    [     1 us -     2 us )          0     0.00     0.00
+    [     2 us -     4 us )       1901     0.00     0.00 #
+    [     4 us -     8 us )   23232780    23.41    23.41 ###
+    [     8 us -    16 us )   64881564    65.37    88.78 #########
+    [    16 us -    32 us )    7135644     7.19    95.97 #
+    [    32 us -    64 us )     443452     0.45    96.41 #
+    [    64 us -   128 us )      25884     0.03    96.44 #
+    [   128 us -   256 us )     300641     0.30    96.74 #
+    [   256 us -   512 us )    1306967     1.32    98.06 #
+    [   512 us -     1 ms )    1455477     1.47    99.52 #
+    [     1 ms -     2 ms )     299416     0.30    99.83 #
+    [     2 ms -     4 ms )      79368     0.08    99.91 #
+    [     4 ms -     8 ms )      86870     0.09    99.99 #
+    [     8 ms -    16 ms )       4989     0.01   100.00 #
+    [    16 ms -    33 ms )        502     0.00   100.00 #
+    [    33 ms -    66 ms )         73     0.00   100.00 #
+    [    66 ms -   131 ms )         33     0.00   100.00 #
+    [   131 ms -   262 ms )         17     0.00   100.00 #
+    [   262 ms -   524 ms )         83     0.00   100.00 #
+    [   524 ms -  1.05  s )        186     0.00   100.00 #
+    [  1.05  s -  2.10  s )        183     0.00   100.00 #
+    [  2.10  s -  4.19  s )        113     0.00   100.00 #
+    [  4.19  s -  8.39  s )         38     0.00   100.00 #
+    [  8.39  s - 16.8   s )          3     0.00   100.00 #
+    [ 16.8   s - 33.6   s )          0     0.00   100.00
+    [ 33.6   s - 67.1   s )          0     0.00   100.00
+    [ 67.1   s -     +inf )          0     0.00   100.00
+

@@ -309,6 +309,7 @@ load_module("info"			)
 load_module("reload"			)
 load_module("compat"			)
 load_module("system"			)
+load_module("latency"			)
 load_module("test"			)
 
 #load_module("vectors"			)
