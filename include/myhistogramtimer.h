@@ -149,7 +149,6 @@ namespace my_histogram_timer{
 			return result;
 		}
 
-
 		double getPercentileUs(double const percentile) const{
 			auto const total = getCount();
 

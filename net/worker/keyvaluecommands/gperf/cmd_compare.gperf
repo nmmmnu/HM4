@@ -1,0 +1,12 @@
+equals,		"EQUALS"
+EQUALS,		"EQUALS"
+# ---
+compare,	"COMPARE"
+COMPARE,	"COMPARE"
+# ---
+mequals,	"MEQUALS"
+MEQUALS,	"MEQUALS"
+# ---
+mcompare,	"MCOMPARE"
+MCOMPARE,	"MCOMPARE"
+# ---

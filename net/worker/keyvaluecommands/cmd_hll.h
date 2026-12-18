@@ -770,7 +770,7 @@ namespace net::worker::commands::HLL{
 			auto const varg = 1;
 
 			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
-				if (const auto &key = *itk; !hm4::Pair::isKeyValid(key))
+				if (auto const &key = *itk; !hm4::Pair::isKeyValid(key))
 					return result.set_error(ResultErrorMessages::EMPTY_KEY);
 
 			using namespace impl_;
