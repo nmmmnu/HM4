@@ -5,22 +5,21 @@
 
 
 
-#include "keyvaluecommands/cmd_immutable.h"		// GET, MGET, EXISTS, TTL, STRLEN, GETRANGE
-							// HGET, HEXISTS
-#include "keyvaluecommands/cmd_immutable_x.h"		// GETX, GETXR
-							// HGETALL, HGETKEYS, HGETVALS
+#include "keyvaluecommands/cmd_immutable.h"		// GET, MGET, EXISTS, TTL, STRLEN, GETRANGE, HGET, HEXISTS
+#include "keyvaluecommands/cmd_immutable_x.h"		// GETX, GETXR, HGETALL, HGETKEYS, HGETVALS
 #include "keyvaluecommands/cmd_accumulators_x.h"	// COUNTX, COUNTXR, SUMX, SUMXR, MINX, MINXR, MAXX, MAXXR
 
 #include "keyvaluecommands/cmd_mutable_get.h"		// GETSET, GETDEL
 
-#include "keyvaluecommands/cmd_mutable.h"		// SET, SETEX, SETNX, SETXX, APPEND, EXPIRE, PERSIST, DEL
-							// HSET, HDEL
-#include "keyvaluecommands/cmd_mutable_x.h"		// DELX, DELXR, EXPIREX, EXPIREXR, PERSISTX, PERSISTXR
-							// HDELALL, HPERSISTALL, HEXPIREALL
+#include "keyvaluecommands/cmd_mutable.h"		// SET, SETEX, SETNX, SETXX, APPEND, EXPIRE, PERSIST, DEL, HSET, HDEL
+#include "keyvaluecommands/cmd_mutable_x.h"		// DELX, DELXR, EXPIREX, EXPIREXR, PERSISTX, PERSISTXR, HDELALL, HPERSISTALL, HEXPIREALL
+
+#include "keyvaluecommands/cmd_compare.h"		// EQUALS, MEQUALS, COMPARE, MCOMPARE
 
 #include "keyvaluecommands/cmd_cas.h"			// CAS, CAD
 #include "keyvaluecommands/cmd_copy.h"			// COPY, COPYNX, RENAME, RENAMENX
 #include "keyvaluecommands/cmd_counter.h"		// INCR, DECR
+
 #include "keyvaluecommands/cmd_tb.h"			// TBCONSUME, TBCOUNT
 
 #include "keyvaluecommands/cmd_isam.h"			// IRESERVE, IGETALL, IGETKEYS, IGETVALS, IGET, IMGET, ISETALL, ISET, IDEL
@@ -62,6 +61,8 @@
 
 #include "keyvaluecommands/cmd_ac.h"			// ACADD_*, ACDEL_*, ACRANGE
 #include "keyvaluecommands/cmd_summary_stats.h"		// SSRESERVE, SSADD, SSMERGE, SSGETALL, SSGET, SSMGET, SSADDGETALL, SSADDGET, SSADDMGET
+
+#include "keyvaluecommands/cmd_histogram.h"		// HISTRESERVE
 
 #include "keyvaluecommands/cmd_info.h"			// INFO, DBSIZE, VERSION, MAXKEYSIZE, MAXVALSIZE, PING, ECHO
 #include "keyvaluecommands/cmd_latency.h"		// LATENCY, LATENCYHUMAN, LATENCYRESET
@@ -118,10 +119,14 @@ namespace net::worker{
 				Mutable		::RegisterModule,
 				MutableGET	::RegisterModule,
 				MutableX	::RegisterModule,
+				Compare		::RegisterModule,
+
 				CAS		::RegisterModule,
 				Copy		::RegisterModule,
 				Counter		::RegisterModule,
+
 				TokenBucket	::RegisterModule,
+
 				ISAM_cmd	::RegisterModule,
 				Piece		::RegisterModule,
 
@@ -167,6 +172,7 @@ namespace net::worker{
 
 				AC		::RegisterModule,
 				SummaryStats	::RegisterModule,
+				Histogram	::RegisterModule,
 
 				Murmur		::RegisterModule,
 				Random		::RegisterModule,

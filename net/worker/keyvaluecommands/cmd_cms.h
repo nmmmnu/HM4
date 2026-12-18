@@ -88,7 +88,7 @@ namespace net::worker::commands::CMS{
 			void operator()(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result){
 				auto const varg = 5;
 
-				if (p.size() < 7 || (p.size() - varg) % 2 != 0)
+				if (p.size() < 6 + 1 || (p.size() - varg) % 2 != 0)
 					return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_6);
 
 				const auto &key = p[1];

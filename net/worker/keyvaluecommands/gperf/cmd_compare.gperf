@@ -3,10 +3,15 @@ EQUALS,		"EQUALS"
 # ---
 compare,	"COMPARE"
 COMPARE,	"COMPARE"
+comp,		"COMPARE"
+COMP,		"COMPARE"
+memcmp,		"COMPARE"
+MEMCMP,		"COMPARE"
 # ---
 mequals,	"MEQUALS"
 MEQUALS,	"MEQUALS"
 # ---
 mcompare,	"MCOMPARE"
 MCOMPARE,	"MCOMPARE"
-# ---
+mcomp,		"MCOMPARE"
+MCOMP,		"MCOMPARE"

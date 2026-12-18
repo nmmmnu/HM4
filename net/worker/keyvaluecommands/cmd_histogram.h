@@ -1,0 +1,972 @@
+#include "base.h"
+#include "pair_vfactory.h"
+#include "myhistogram.h"
+
+#include <algorithm>	// count
+#include <numeric>	// sum
+
+namespace net::worker::commands::Histogram{
+	namespace impl_{
+		constexpr size_t		BAR_MAX_WIDTH	= 14;
+		constexpr std::string_view	BAR_FULL	= "#####" "#####" "#####" "#####";
+	//	constexpr std::string_view	BAR_FULL	= "▪▪▪▪▪" "▪▪▪▪▪" "▪▪▪▪▪" "▪▪▪▪▪";
+		constexpr std::string_view	BAR_EMPTY	= "     " "     " "     " "     ";
+
+		constexpr std::string_view	FMT_MASK_LN	= "( ... {:>10} ] {:10} {:8.2f} {:8.2f} {:.{}}{:.{}}\n";
+
+		constexpr size_t		HUMAN_MAX_WIDTH	= 64;
+
+
+
+		using my_histogram::HistogramLite;
+		using my_histogram::Histogram;
+
+		size_t const MAX_BUCKETS = Histogram::MAX_BUCKETS;
+
+		static_assert(Histogram::MAX_BUCKETS <= OutputBlob::SmallContainerSize);
+
+
+
+		template<size_t N>
+		std::string_view formatDouble(double d, std::array<char, N> &buffer){
+			constexpr static auto fmt_mask = FMT_COMPILE("{:+015.15f}");
+
+			auto const result = fmt::format_to_n(buffer.data(), buffer.size(), fmt_mask, d);
+
+			if (result.out == std::end(buffer))
+				return {};
+			else
+				return { buffer.data(), result.size };
+		}
+
+		template<typename DBAdapter>
+		const Histogram::Counter *getHistogramPtr(DBAdapter &db, std::string_view key, size_t bytes){
+			if (const auto *pair = hm4::getPairPtrWithSize(*db, key, bytes); pair)
+				return hm4::getValAs<const Histogram::Counter>(pair);
+			else
+				return nullptr;
+		}
+
+		template<typename DBAdapter>
+		Histogram::Counter *getHistogramMutPtr(DBAdapter &db, std::string_view key, size_t bytes){
+			if (auto *pair = hm4::getPairPtrWithSize(*db, key, bytes); pair)
+				return hm4::getValAs<Histogram::Counter>(pair);
+			else
+				return nullptr;
+		}
+
+
+
+		// HISTADD 1,2,3,4,5,6 key item
+		template<bool B, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void HISTMUT_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+
+			struct HISTMUT_Factory : hm4::PairFactory::IFactoryAction<1, 1, HISTMUT_Factory>{
+				using Pair	= hm4::Pair;
+				using Base	= hm4::PairFactory::IFactoryAction<1, 1, HISTMUT_Factory>;
+				using Histogram	= my_histogram::Histogram;
+
+				using It	= ParamContainer::const_iterator;
+
+				constexpr HISTMUT_Factory(std::string_view const key, const Pair *pair, Histogram const &hist, It begin, It end) :
+								Base::IFactoryAction	(key, hist.bytes(), pair),
+								hist			(hist	),
+								begin			(begin	),
+								end			(end	){}
+
+				void action(Pair *pair) const{
+					auto *buckets = hm4::getValAs<Histogram::Counter>(pair);
+
+					for(auto it = begin; it != end; ++it){
+						auto const item = from_string<Histogram::Range>(*it);
+						hist(buckets, item, std::bool_constant<B>{});
+					}
+				}
+
+			private:
+				Histogram const	&hist;
+				It		begin;
+				It		end;
+			};
+
+
+
+			auto const varg = 3;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_3);
+
+			const auto &key		= p[2];
+
+			if (!hm4::Pair::isKeyValid(key))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			auto &hist = blob.construct<Histogram>(p[1]);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			const auto *pair = hm4::getPairPtrWithSize(*db, key, hist.bytes());
+
+			HISTMUT_Factory factory{ key, pair, hist, std::begin(p) + varg, std::end(p) };
+
+			insertHintVFactory(*db, pair, factory);
+
+			return result.set();
+		}
+
+
+
+		// HISTPERCENTILE 1,2,3,4,5,6 key item
+		template<bool B, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void HISTPERCENTILE_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			if (p.size() != 3 + 1)
+				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_3);
+
+			auto const &key = p[2];
+
+			if (!hm4::Pair::isKeyValid(key))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			auto &hist = blob.construct<Histogram>(p[1]);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			const auto *buckets = getHistogramPtr(db, key, hist.bytes());
+
+			if (!buckets)
+				return result.set("0.0");
+
+			auto const percentile = std::clamp<uint64_t>(from_string<uint64_t>(p[3]), 0, 100);
+
+			auto const pp = hist.getPercentile<B>(buckets, static_cast<double>(percentile));
+
+			to_string_buffer_t buffer;
+
+			return result.set(formatDouble(pp, buffer));
+		}
+
+
+
+		// HISTMPERCENTILE 1,2,3,4,5,6 key item item...
+		template<bool B, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void HISTMPERCENTILE_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg = 3;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_3);
+
+			auto const &key = p[2];
+
+			if (!hm4::Pair::isKeyValid(key))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			auto &hist = blob.construct<Histogram>(p[1]);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			const auto *buckets = getHistogramPtr(db, key, hist.bytes());
+
+			auto &container = blob.construct<OutputBlob::SmallContainer>();
+
+			if (!buckets){
+				for(auto it = std::begin(p) + varg; it != std::end(p); ++it)
+					container.push_back("0.0");
+
+				return result.set_container(container);
+			}
+
+			auto &bcontainer = blob.construct<OutputBlob::SmallBufferContainer>();
+
+			for(auto it = std::begin(p) + varg; it != std::end(p); ++it){
+				auto const percentile = std::clamp<uint64_t>(from_string<uint64_t>(*it), 0, 100);
+
+				auto const pp = hist.getPercentile<B>(buckets, static_cast<double>(percentile));
+
+				bcontainer.push_back();
+
+				container.push_back(formatDouble(pp, bcontainer.back()));
+			}
+
+			return result.set_container(container);
+		}
+
+
+
+		auto const OP_OVERLAP = false;
+		auto const OP_JACCARD = true;
+
+		// HISTJACCARD 1,2,3,4,5,6 key1 key2
+		template<bool OP, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void HISTJACCARD_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result){
+			if (p.size() != 3 + 1)
+				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_3);
+
+			auto const &keyA = p[2];
+
+			if (!hm4::Pair::isKeyValid(keyA))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			auto const &keyB = p[3];
+
+			if (!hm4::Pair::isKeyValid(keyB))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			HistogramLite hist{ p[1] };
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			const auto *bucketsA = getHistogramPtr(db, keyA, hist.bytes());
+			const auto *bucketsB = getHistogramPtr(db, keyB, hist.bytes());
+
+			if (!bucketsA || !bucketsB)
+				return result.set("0.0");
+
+			if constexpr(OP == OP_OVERLAP){
+				// overlap
+
+				auto const pp = hist.overlap(bucketsA, bucketsB);
+
+				to_string_buffer_t buffer;
+
+				return result.set(formatDouble(pp, buffer));
+			}
+
+			if constexpr(OP == OP_JACCARD){
+				// jaccard
+
+				auto const pp = hist.jaccard(bucketsA, bucketsB);
+
+				to_string_buffer_t buffer;
+
+				return result.set(formatDouble(pp, buffer));
+			}
+
+			// should be unreacheble
+			return result.set_error(ResultErrorMessages::INTERNAL_ERROR);
+		}
+
+		// HISTMJACCARD 1,2,3,4,5,6 key1 key2...
+		template<bool OP, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void HISTMJACCARD_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg = 3;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_3);
+
+			auto const &keyA = p[2];
+
+			if (!hm4::Pair::isKeyValid(keyA))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+				if (!hm4::Pair::isKeyValid(*itk))
+					return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			HistogramLite hist{ p[1] };
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			auto &container  = blob.construct<OutputBlob::SmallContainer>();
+
+			const auto *bucketsA = getHistogramPtr(db, keyA, hist.bytes());
+
+			if (!bucketsA){
+				for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+					container.push_back("0.0");
+
+				return result.set_container(container);
+			}
+
+			auto &bcontainer = blob.construct<OutputBlob::SmallBufferContainer>();
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk){
+				const auto *bucketsB = getHistogramPtr(db, *itk, hist.bytes());
+
+				if (!bucketsB){
+					container.push_back("0.0");
+					continue;
+				}
+
+				if constexpr(OP == OP_OVERLAP){
+					// overlap
+
+					auto const pp = hist.overlap(bucketsA, bucketsB);
+
+					bcontainer.push_back();
+					container.push_back(formatDouble(pp, bcontainer.back()));
+
+					continue;
+				}
+
+				if constexpr(OP == OP_JACCARD){
+					// jaccard
+
+					auto const pp = hist.jaccard(bucketsA, bucketsB);
+
+					bcontainer.push_back();
+					container.push_back(formatDouble(pp, bcontainer.back()));
+
+					continue;
+				}
+
+				// should be unreacheble
+				return result.set_error(ResultErrorMessages::INTERNAL_ERROR);
+			}
+
+			return result.set_container(container);
+		}
+
+
+
+		template<typename DBAdapter, typename Hist>
+		const Histogram::Counter *mergeHistogram(DBAdapter &db, Hist const &hist,
+							ParamContainer::const_iterator begin, ParamContainer::const_iterator end,
+								OutputBlob &blob){
+			const
+			Histogram::Counter *single	= nullptr;
+			Histogram::Counter *buckets	= nullptr;
+
+			for(auto it = begin; it != end; ++it){
+				auto const key = *it;
+
+				const auto *src = getHistogramPtr(db, key, hist.bytes());
+
+				if (!src)
+					continue;
+
+				if (buckets){
+					hist.mergeAppend(buckets, src);
+					continue;
+				}
+
+				if (!single){
+					// first item
+					single = src;
+				}else{
+					// second item
+					buckets = blob.allocateBytes<Histogram::Counter>(Histogram::BufferSize);
+
+					hist.mergeCopy(buckets, single);
+					hist.mergeAppend(buckets, src);
+				}
+			}
+
+			if (buckets)
+				return buckets;
+
+			if (single)
+				return single;
+
+			// empty range
+			buckets = blob.allocateBytes<Histogram::Counter>(Histogram::BufferSize);
+
+			hist.clear(buckets);
+
+			return buckets;
+		}
+
+	} // namespace impl_
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTRESERVE : BaseCommandRW<Protocol,MemoryManager,DBAdapter>{
+
+		HISTRESERVE() : BaseCommandRW<Protocol,MemoryManager,DBAdapter>("HISTRESERVE", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
+			return process__(p, db, result);
+		}
+
+	private:
+		// HISTRESERVE 1,2,3,4,5,6 key
+
+		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result){
+			if (p.size() != 2 + 1)
+				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_2);
+
+			const auto &key		= p[2];
+
+			if (!hm4::Pair::isKeyValid(key))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			const auto &schema	= p[1];
+
+			using namespace impl_;
+
+			HistogramLite hist{ schema };
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			hm4::insertV<hm4::PairFactory::Reserve>(*db, key, hist.bytes());
+
+			return result.set_1();
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histreserve",	"HISTRESERVE"
+		};
+
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTCOUNTERS : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTCOUNTERS() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTCOUNTERS", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return process__(p, db, result, blob);
+		}
+
+	private:
+		// HISTCOUNTERS 1,2,3,4,5,6 key key...
+
+		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg = 2;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_2);
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+				if (auto const &key = *itk; !hm4::Pair::isKeyValid(key))
+					return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			using namespace impl_;
+
+			HistogramLite hist{ p[1] };
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			auto *buckets = mergeHistogram(db, hist, std::begin(p) + varg, std::end(p), blob);
+
+			// buckets guaranteed not zero
+
+			auto &container  = blob.construct<OutputBlob::SmallContainer>();
+			auto &bcontainer = blob.construct<OutputBlob::SmallBufferContainer>();
+
+			for(size_t i = 0; i < hist.size(); ++i){
+				auto const count = hist(buckets, i);
+				bcontainer.push_back();
+				container.push_back(to_string(count, bcontainer.back()));
+			}
+
+			return result.set_container(container);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histcounters",	"HISTCOUNTERS"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTHUMAN : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTHUMAN() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTHUMAN", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return process__(p, db, result, blob);
+		}
+
+	private:
+		// HISTHUMAN 1,2,3,4,5,6 key key...
+
+		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg = 2;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_2);
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+				if (auto const &key = *itk; !hm4::Pair::isKeyValid(key))
+					return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			using namespace impl_;
+
+			auto &hist = blob.construct<Histogram>(p[1]);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			auto *buckets = mergeHistogram(db, hist, std::begin(p) + varg, std::end(p), blob);
+
+			// buckets guaranteed not zero
+
+			auto &buffer  = blob.allocate<std::array<char, BUFFER_SIZE> >();
+
+			      auto *ptr = buffer.data();
+			const auto *end = buffer.data() + buffer.size();
+
+			auto const hresult = hist.get(buckets, BAR_MAX_WIDTH);
+
+			for(size_t i = 0; i < hist.size(); ++i){
+				auto const &row = hresult.events[i];
+
+				size_t const remaining = static_cast<size_t>(end - ptr);
+
+				auto const res = [&](){
+					if (row.label != std::numeric_limits<Histogram::Range>::max()){
+						return fmt::format_to_n(
+							ptr,
+							remaining,
+							FMT_COMPILE(FMT_MASK_LN),
+
+							row.label,
+
+							static_cast<size_t>(row.value),
+
+							row.pct,
+							row.pctCumulative,
+
+							BAR_FULL,	row.bars,
+							BAR_EMPTY,	BAR_MAX_WIDTH - row.bars
+						);
+					}else{
+						return fmt::format_to_n(
+							ptr,
+							remaining,
+							FMT_COMPILE(FMT_MASK_LN),
+
+							"Inf",
+
+							static_cast<size_t>(row.value),
+
+							row.pct,
+							row.pctCumulative,
+
+							BAR_FULL,	row.bars,
+							BAR_EMPTY,	BAR_MAX_WIDTH - row.bars
+						);
+					}
+				}();
+
+				if (res.size > remaining)
+					return result.set(ERROR_MESSAGE);
+
+				ptr = res.out;
+			}
+
+			return result.set(
+				std::string_view{
+					buffer.data(),
+					static_cast<size_t>(ptr - buffer.data())
+				}
+			);
+		}
+
+	private:
+		constexpr static size_t			BUFFER_SIZE	= impl_::HUMAN_MAX_WIDTH * impl_::MAX_BUCKETS;
+
+		constexpr static std::string_view	ERROR_MESSAGE	= "INTERNAL ERROR IN HISTHUMAN, PLEASE REPORT A BUG!";
+
+	private:
+		constexpr static size_t			BAR_MAX_WIDTH	= impl_::BAR_MAX_WIDTH	;
+		constexpr static std::string_view	BAR_FULL	= impl_::BAR_FULL	;
+		constexpr static std::string_view	BAR_EMPTY	= impl_::BAR_EMPTY	;
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histhuman",	"HISTHUMAN"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTCOUNT : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTCOUNT() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTCOUNT", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
+			return process__(p, db, result);
+		}
+
+	private:
+		// HISTCOUNT 1,2,3,4,5,6 key key...
+
+		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result){
+			auto const varg = 2;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_2);
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+				if (auto const &key = *itk; !hm4::Pair::isKeyValid(key))
+					return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			using namespace impl_;
+
+			HistogramLite hist{ p[1] };
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			// guess what, we do not need to merge.
+
+			Histogram::Counter count = 0;
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk){
+				auto const &key = *itk;
+
+				const auto *buckets = getHistogramPtr(db, key, hist.bytes());
+
+				if (buckets)
+					count += hist.getCount(buckets);
+			}
+
+			return result.set(count);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histcount",	"HISTCOUNT"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTADD : BaseCommandRW<Protocol,MemoryManager,DBAdapter>{
+
+		HISTADD() : BaseCommandRW<Protocol,MemoryManager,DBAdapter>("HISTADD", std::begin(cmd__), std::end(cmd__)){}
+
+		// HISTADD 1,2,3,4,5,6 key item item...
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTMUT_process<true>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histadd",	"HISTADD"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTREM : BaseCommandRW<Protocol,MemoryManager,DBAdapter>{
+
+		HISTREM() : BaseCommandRW<Protocol,MemoryManager,DBAdapter>("HISTREM", std::begin(cmd__), std::end(cmd__)){}
+
+		// HISTREM 1,2,3,4,5,6 key item item...
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTMUT_process<false>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histrem",	"HISTREM"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMERGE : BaseCommandRW<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMERGE() : BaseCommandRW<Protocol,MemoryManager,DBAdapter>("HISTMERGE", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return process__(p, db, result, blob);
+		}
+
+	private:
+		// HISTMERGE 1,2,3,4,5,6 key key2 key2...
+		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg = 3;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_3);
+
+			auto const &key = p[2];
+
+			if (!hm4::Pair::isKeyValid(key))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+				if (!hm4::Pair::isKeyValid(*itk))
+					return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			using namespace impl_;
+
+			HistogramLite hist{ p[1] };
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			//const auto *buckets = getHistogramPtr(db, key, hist.bytes());
+
+			auto &container  = blob.construct<Histogram::CounterVector>();
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+				if (const auto *pp = getHistogramPtr(db, *itk, hist.bytes()); pp)
+					container.push_back(pp);
+
+			// shortcut exit
+			if (container.empty()){
+				logger<Logger::DEBUG>() << "HISTMERGE:" << "no histogram, no op";
+
+				return result.set();
+			}
+
+			const auto *pair = hm4::getPairPtrWithSize(*db, key, hist.bytes());
+
+			if (!pair && container.size() == 1){
+				logger<Logger::DEBUG>() << "HISTMERGE:" << "single histogram with missing destination key, copy";
+
+				std::string_view value = {
+					reinterpret_cast<const char *>(container.front()),
+					hist.bytes()
+				};
+
+				hm4::insert(*db, key, value);
+
+				return result.set();
+			}
+
+			HISTMERGE_Factory factory{ key, pair, hist, std::begin(container), std::end(container) };
+
+			insertHintVFactory(*db, pair, factory);
+
+			return result.set();
+		}
+
+	private:
+		struct HISTMERGE_Factory : hm4::PairFactory::IFactoryAction<1, 1, HISTMERGE_Factory>{
+			using Pair		= hm4::Pair;
+			using Base		= hm4::PairFactory::IFactoryAction<1, 1, HISTMERGE_Factory>;
+			using HistogramLite	= impl_::HistogramLite;
+
+			using It		= HistogramLite::CounterVector::const_iterator;
+
+			constexpr HISTMERGE_Factory(std::string_view const key, const Pair *pair, HistogramLite const &hist, It begin, It end) :
+							Base::IFactoryAction	(key, hist.bytes(), pair),
+							hist			(hist	),
+							begin			(begin	),
+							end			(end	){}
+
+			void action(Pair *pair) const{
+				auto *buckets = hm4::getValAs<HistogramLite::Counter>(pair);
+
+				// buckets are prepared and cleaned if needed
+
+				for(auto it = begin; it != end; ++it)
+					hist.mergeAppend(buckets, *it); // guaranteed not null
+			}
+
+		private:
+			HistogramLite const	&hist;
+			It			begin;
+			It			end;
+		};
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmerge",	"HISTMERGE"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTPERCENTILELINEAR : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTPERCENTILELINEAR() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTPERCENTILELINEAR", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTPERCENTILE_process<1>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histpercentilelinear",	"HISTPERCENTILELINEAR"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTPERCENTILE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTPERCENTILE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTPERCENTILE", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTPERCENTILE_process<0>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histpercentile",	"HISTPERCENTILE"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMPERCENTILELINEAR : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMPERCENTILELINEAR() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMPERCENTILELINEAR", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTMPERCENTILE_process<1>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmpercentilelinear",	"HISTMPERCENTILELINEAR"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMPERCENTILE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMPERCENTILE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMPERCENTILE", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTMPERCENTILE_process<0>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmpercentile",	"HISTMPERCENTILE"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTOVERLAP : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTOVERLAP() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTOVERLAP", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
+			return impl_::HISTJACCARD_process<OP>(p, db, result);
+		}
+
+	private:
+		constexpr static auto OP = impl_::OP_OVERLAP;
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histoverlap",	"HISTOVERLAP"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTJACCARD : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTJACCARD() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTJACCARD", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
+			return impl_::HISTJACCARD_process<OP>(p, db, result);
+		}
+
+	private:
+		constexpr static auto OP = impl_::OP_JACCARD;
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histjaccard",	"HISTJACCARD"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMOVERLAP : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMOVERLAP() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMOVERLAP", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return impl_::HISTMJACCARD_process<OP>(p, db, result, blob);
+		}
+
+	private:
+		constexpr static auto OP = impl_::OP_OVERLAP;
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmoverlap",	"HISTMOVERLAP"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMJACCARD : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMJACCARD() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMJACCARD", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return impl_::HISTMJACCARD_process<OP>(p, db, result, blob);
+		}
+
+	private:
+		constexpr static auto OP = impl_::OP_JACCARD;
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmjaccard",	"HISTMJACCARD"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter, typename RegisterPack>
+	struct RegisterModule{
+		constexpr inline static std::string_view name	= "histogram";
+
+		static void load(RegisterPack &pack){
+			return registerCommands<Protocol, MemoryManager, DBAdapter, RegisterPack,
+				HISTRESERVE		,
+				HISTCOUNTERS		,
+				HISTCOUNT		,
+				HISTADD			,
+				HISTREM			,
+				HISTMERGE		,
+				HISTHUMAN		,
+				HISTPERCENTILELINEAR	,
+				HISTPERCENTILE		,
+				HISTMPERCENTILELINEAR	,
+				HISTMPERCENTILE		,
+				HISTOVERLAP		,
+				HISTMOVERLAP		,
+				HISTJACCARD		,
+				HISTMJACCARD
+			>(pack);
+		}
+	};
+
+
+
+} // namespace
+
+

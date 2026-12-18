@@ -85,11 +85,11 @@ inline namespace version_4_00_00{
 
 		private:
 			auto &crpt_(){
-				return *reinterpret_cast<Child *>(this);
+				return *static_cast<Child *>(this);
 			}
 
 			const auto &crpt_() const{
-				return *reinterpret_cast<const Child *>(this);
+				return *static_cast<const Child *>(this);
 			}
 
 		private:

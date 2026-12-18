@@ -143,7 +143,9 @@ namespace net::worker::commands::Compare{
 
 	private:
 		constexpr inline static std::string_view cmd__[] = {
-			"compare",	"COMPARE"
+			"compare"	,	"COMPARE"	,
+			"comp"		,	"COMP"		,
+			"memcmp"	,	"MEMCMP"
 		};
 
 	};
@@ -195,7 +197,8 @@ namespace net::worker::commands::Compare{
 
 	private:
 		constexpr inline static std::string_view cmd__[] = {
-			"mcompare",	"MCOMPARE"
+			"mcompare"	,	"MCOMPARE",
+			"mcomp"		,	"MCOMP"
 		};
 
 	};
@@ -204,7 +207,7 @@ namespace net::worker::commands::Compare{
 
 	template<typename Protocol, typename MemoryManager, typename DBAdapter, typename RegisterPack>
 	struct RegisterModule{
-		constexpr inline static std::string_view name	= "immutable";
+		constexpr inline static std::string_view name	= "compare";
 
 		static void load(RegisterPack &pack){
 			return registerCommands<Protocol, MemoryManager, DBAdapter, RegisterPack,
