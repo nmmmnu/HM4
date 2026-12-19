@@ -195,11 +195,14 @@ namespace net::worker::commands::Histogram{
 
 
 
-		auto const OP_OVERLAP = false;
-		auto const OP_JACCARD = true;
+		enum class Similarity : uint8_t{
+			OVERLAP	,
+			JACCARD	,
+			COSINE
+		};
 
 		// HISTJACCARD 1,2,3,4,5,6 key1 key2
-		template<bool OP, typename Protocol, typename MemoryManager, typename DBAdapter>
+		template<Similarity OP, typename Protocol, typename MemoryManager, typename DBAdapter>
 		void HISTJACCARD_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result){
 			if (p.size() != 3 + 1)
 				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_3);
@@ -225,7 +228,7 @@ namespace net::worker::commands::Histogram{
 			if (!bucketsA || !bucketsB)
 				return result.set("0.0");
 
-			if constexpr(OP == OP_OVERLAP){
+			if constexpr(OP == Similarity::OVERLAP){
 				// overlap
 
 				auto const pp = hist.overlap(bucketsA, bucketsB);
@@ -235,10 +238,20 @@ namespace net::worker::commands::Histogram{
 				return result.set(formatDouble(pp, buffer));
 			}
 
-			if constexpr(OP == OP_JACCARD){
+			if constexpr(OP == Similarity::JACCARD){
 				// jaccard
 
 				auto const pp = hist.jaccard(bucketsA, bucketsB);
+
+				to_string_buffer_t buffer;
+
+				return result.set(formatDouble(pp, buffer));
+			}
+
+			if constexpr(OP == Similarity::COSINE){
+				// jaccard
+
+				auto const pp = hist.cosine(bucketsA, bucketsB);
 
 				to_string_buffer_t buffer;
 
@@ -250,7 +263,7 @@ namespace net::worker::commands::Histogram{
 		}
 
 		// HISTMJACCARD 1,2,3,4,5,6 key1 key2...
-		template<bool OP, typename Protocol, typename MemoryManager, typename DBAdapter>
+		template<Similarity OP, typename Protocol, typename MemoryManager, typename DBAdapter>
 		void HISTMJACCARD_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
 			auto const varg = 3;
 
@@ -292,7 +305,7 @@ namespace net::worker::commands::Histogram{
 					continue;
 				}
 
-				if constexpr(OP == OP_OVERLAP){
+				if constexpr(OP == Similarity::OVERLAP){
 					// overlap
 
 					auto const pp = hist.overlap(bucketsA, bucketsB);
@@ -303,10 +316,21 @@ namespace net::worker::commands::Histogram{
 					continue;
 				}
 
-				if constexpr(OP == OP_JACCARD){
+				if constexpr(OP == Similarity::JACCARD){
 					// jaccard
 
 					auto const pp = hist.jaccard(bucketsA, bucketsB);
+
+					bcontainer.push_back();
+					container.push_back(formatDouble(pp, bcontainer.back()));
+
+					continue;
+				}
+
+				if constexpr(OP == Similarity::COSINE){
+					// jaccard
+
+					auto const pp = hist.cosine(bucketsA, bucketsB);
 
 					bcontainer.push_back();
 					container.push_back(formatDouble(pp, bcontainer.back()));
@@ -870,7 +894,7 @@ namespace net::worker::commands::Histogram{
 		}
 
 	private:
-		constexpr static auto OP = impl_::OP_OVERLAP;
+		constexpr static auto OP = impl_::Similarity::OVERLAP;
 
 	private:
 		constexpr inline static std::string_view cmd__[] = {
@@ -890,11 +914,31 @@ namespace net::worker::commands::Histogram{
 		}
 
 	private:
-		constexpr static auto OP = impl_::OP_JACCARD;
+		constexpr static auto OP = impl_::Similarity::JACCARD;
 
 	private:
 		constexpr inline static std::string_view cmd__[] = {
 			"histjaccard",	"HISTJACCARD"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTCOSINE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTCOSINE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTCOSINE", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
+			return impl_::HISTJACCARD_process<OP>(p, db, result);
+		}
+
+	private:
+		constexpr static auto OP = impl_::Similarity::COSINE;
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histcosine",	"HISTCOSINE"
 		};
 	};
 
@@ -910,7 +954,7 @@ namespace net::worker::commands::Histogram{
 		}
 
 	private:
-		constexpr static auto OP = impl_::OP_OVERLAP;
+		constexpr static auto OP = impl_::Similarity::OVERLAP;
 
 	private:
 		constexpr inline static std::string_view cmd__[] = {
@@ -930,11 +974,31 @@ namespace net::worker::commands::Histogram{
 		}
 
 	private:
-		constexpr static auto OP = impl_::OP_JACCARD;
+		constexpr static auto OP = impl_::Similarity::JACCARD;
 
 	private:
 		constexpr inline static std::string_view cmd__[] = {
 			"histmjaccard",	"HISTMJACCARD"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMCOSINE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMCOSINE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMCOSINE", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return impl_::HISTMJACCARD_process<OP>(p, db, result, blob);
+		}
+
+	private:
+		constexpr static auto OP = impl_::Similarity::COSINE;
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmcosine",	"HISTMCOSINE"
 		};
 	};
 
@@ -960,7 +1024,9 @@ namespace net::worker::commands::Histogram{
 				HISTOVERLAP		,
 				HISTMOVERLAP		,
 				HISTJACCARD		,
-				HISTMJACCARD
+				HISTMJACCARD		,
+				HISTCOSINE		,
+				HISTMCOSINE
 			>(pack);
 		}
 	};
