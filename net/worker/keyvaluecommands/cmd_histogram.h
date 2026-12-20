@@ -760,7 +760,7 @@ namespace net::worker::commands::Histogram{
 				for(auto it = begin; it != end; it += vstep){
 					auto const index = from_string<size_t			>(*(it + 0));
 
-					if (index > hist.size())
+					if (index >= hist.size())
 						continue;
 
 					auto const value = from_string<Histogram::Counter	>(*(it + 1));
