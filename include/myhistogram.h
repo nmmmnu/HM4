@@ -96,6 +96,11 @@ namespace my_histogram{
 		}
 
 	public:
+		constexpr void setBucket(Counter *buckets, size_t index, Counter value) const{
+			buckets[index] = htobe(value);
+		}
+
+	public:
 		constexpr auto operator()(const Counter *buckets, size_t index) const{
 			return betoh(buckets[index]);
 		}

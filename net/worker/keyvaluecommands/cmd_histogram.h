@@ -16,8 +16,6 @@ namespace net::worker::commands::Histogram{
 
 		constexpr size_t		HUMAN_MAX_WIDTH	= 64;
 
-
-
 		using my_histogram::HistogramLite;
 		using my_histogram::Histogram;
 
@@ -702,6 +700,170 @@ namespace net::worker::commands::Histogram{
 
 
 	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTSET : BaseCommandRW<Protocol,MemoryManager,DBAdapter>{
+
+		HISTSET() : BaseCommandRW<Protocol,MemoryManager,DBAdapter>("HISTSET", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return process__(p, db, result, blob);
+		}
+
+	private:
+		// HISTSET 1,2,3,4,5,6 key index value [index value]...
+		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg  = 3;
+			auto const vstep = 2;
+
+			if (p.size() < varg + vstep || (p.size() - varg) % vstep != 0)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_4);
+
+			const auto &key		= p[2];
+
+			if (!hm4::Pair::isKeyValid(key))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			using namespace impl_;
+
+			auto &hist = blob.construct<HistogramLite>(p[1]);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			const auto *pair = hm4::getPairPtrWithSize(*db, key, hist.bytes());
+
+			HISTSET_Factory factory{ key, pair, hist, std::begin(p) + varg, std::end(p) };
+
+			insertHintVFactory(*db, pair, factory);
+
+			return result.set();
+		}
+
+	private:
+		struct HISTSET_Factory : hm4::PairFactory::IFactoryAction<1, 1, HISTSET_Factory>{
+			using Pair	= hm4::Pair;
+			using Base	= hm4::PairFactory::IFactoryAction<1, 1, HISTSET_Factory>;
+			using Histogram	= my_histogram::HistogramLite;
+
+			using It	= OutputBlob::Container::const_iterator;
+
+			constexpr HISTSET_Factory(std::string_view const key, const Pair *pair, Histogram const &hist, It begin, It end) :
+							Base::IFactoryAction	(key, hist.bytes(), pair),
+							hist			(hist	),
+							begin			(begin	),
+							end			(end	){}
+
+			void action(Pair *pair) const{
+				auto const vstep = 2;
+
+				auto *buckets = hm4::getValAs<Histogram::Counter>(pair);
+
+				for(auto it = begin; it != end; it += vstep){
+					auto const index = from_string<size_t			>(*(it + 0));
+
+					if (index > hist.size())
+						continue;
+
+					auto const value = from_string<Histogram::Counter	>(*(it + 1));
+
+					hist.setBucket(buckets, index, value);
+				}
+			}
+
+		private:
+			Histogram const	&hist;
+			It		begin;
+			It		end;
+		};
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histset",	"HISTSET"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTSETALL : BaseCommandRW<Protocol,MemoryManager,DBAdapter>{
+
+		HISTSETALL() : BaseCommandRW<Protocol,MemoryManager,DBAdapter>("HISTSETALL", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return process__(p, db, result, blob);
+		}
+
+	private:
+		// HISTSET 1,2,3,4,5,6 key value value...
+		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg  = 3;
+
+			if (p.size() < varg)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_3);
+
+			const auto &key		= p[2];
+
+			if (!hm4::Pair::isKeyValid(key))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			using namespace impl_;
+
+			auto &hist = blob.construct<HistogramLite>(p[1]);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			if (hist.size() != p.size() - varg)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			const auto *pair = hm4::getPairPtrWithSize(*db, key, hist.bytes());
+
+			HISTSETALL_Factory factory{ key, pair, hist, std::begin(p) + varg, std::end(p) };
+
+			insertHintVFactory(*db, pair, factory);
+
+			return result.set();
+		}
+
+	private:
+		struct HISTSETALL_Factory : hm4::PairFactory::IFactoryAction<1, 1, HISTSETALL_Factory>{
+			using Pair	= hm4::Pair;
+			using Base	= hm4::PairFactory::IFactoryAction<1, 1, HISTSETALL_Factory>;
+			using Histogram	= my_histogram::HistogramLite;
+
+			using It	= OutputBlob::Container::const_iterator;
+
+			constexpr HISTSETALL_Factory(std::string_view const key, const Pair *pair, Histogram const &hist, It begin, It end) :
+							Base::IFactoryAction	(key, hist.bytes(), pair),
+							hist			(hist	),
+							begin			(begin	),
+							end			(end	){}
+
+			void action(Pair *pair) const{
+				auto *buckets = hm4::getValAs<Histogram::Counter>(pair);
+
+				size_t index = 0;
+				for(auto it = begin; it != end; ++it){
+					auto const value = from_string<Histogram::Counter>(*it);
+
+					hist.setBucket(buckets, index++, value);
+				}
+			}
+
+		private:
+			Histogram const	&hist;
+			It		begin;
+			It		end;
+		};
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histsetall",	"HISTSETALL"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
 	struct HISTMERGE : BaseCommandRW<Protocol,MemoryManager,DBAdapter>{
 
 		HISTMERGE() : BaseCommandRW<Protocol,MemoryManager,DBAdapter>("HISTMERGE", std::begin(cmd__), std::end(cmd__)){}
@@ -1015,6 +1177,8 @@ namespace net::worker::commands::Histogram{
 				HISTCOUNT		,
 				HISTADD			,
 				HISTREM			,
+				HISTSET			,
+				HISTSETALL		,
 				HISTMERGE		,
 				HISTHUMAN		,
 				HISTPERCENTILELINEAR	,

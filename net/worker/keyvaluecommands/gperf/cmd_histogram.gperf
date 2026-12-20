@@ -28,6 +28,12 @@ HISTADD,		"HISTADD"
 histrem,		"HISTREM"
 HISTREM,		"HISTREM"
 # ---
+histset,		"HISTSET"
+HISTSET,		"HISTSET"
+# ---
+histsetall,		"HISTSETALL"
+HISTSETALL,		"HISTSETALL"
+# ---
 histmerge,		"HISTMERGE"
 HISTMERGE,		"HISTMERGE"
 # ---

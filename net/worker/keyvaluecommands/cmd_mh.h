@@ -297,7 +297,7 @@ namespace net::worker::commands::MH{
 		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
 			auto const varg  = 3;
 
-			if (p.size() < 4)
+			if (p.size() < varg + 1)
 				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_4);
 
 			auto const keyN		= p[1];
@@ -661,11 +661,10 @@ namespace net::worker::commands::MH{
 	private:
 		// MHMJACCARD key bands keySub keySub2...
 		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
-
-			if (p.size() < 5)
-				return result.set_error(ResultErrorMessages::NEED_MORE_PARAMS_4);
-
 			auto const varg = 4;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_MORE_PARAMS_4);
 
 			auto const keyN		= p[1];
 			auto const bandSize	= from_string<uint32_t>(p[2]);
@@ -801,11 +800,10 @@ namespace net::worker::commands::MH{
 	private:
 		// MHMOVERLAP key bands keySub keySub2...
 		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
-
-			if (p.size() < 5)
-				return result.set_error(ResultErrorMessages::NEED_MORE_PARAMS_4);
-
 			auto const varg = 4;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_MORE_PARAMS_4);
 
 			auto const keyN		= p[1];
 			auto const bandSize	= from_string<uint32_t>(p[2]);
