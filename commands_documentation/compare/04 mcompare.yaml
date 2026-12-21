@@ -28,11 +28,11 @@
     127.0.0.1:6379> set c hello
     OK
     127.0.0.1:6379> compare a c
-    "0"
+    (integer) 0
     127.0.0.1:6379> compare a b
-    "-1"
+    (integer) -1
     127.0.0.1:6379> compare b a
-    "+1"
+    (integer) 1
     127.0.0.1:6379> mcompare a b c
     1) "-1"
     2) "0"

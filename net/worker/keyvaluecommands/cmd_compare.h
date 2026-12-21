@@ -9,7 +9,7 @@ namespace net::worker::commands::Compare{
 			if (cmp == 0)
 				return "0";
 
-			return cmp < 0 ? "-1" : "+1";
+			return cmp < 0 ? "-1" : "1";
 		}
 
 	} // namespace impl_
@@ -138,7 +138,7 @@ namespace net::worker::commands::Compare{
 
 			using namespace impl_;
 
-			return result.set(cmpToStr(cmp));
+			return result.set_number_sv(cmpToStr(cmp));
 		}
 
 	private:
