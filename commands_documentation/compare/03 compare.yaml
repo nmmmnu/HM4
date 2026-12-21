@@ -1,0 +1,43 @@
+- id:          COMPARE
+  name:        COMPARE
+  aliases:
+    items:
+      - COMP
+      - MEMCMP
+
+  usage:       COMPARE stringA stringB
+  params:
+    items:
+    - k: stringA for compare
+      v: string
+    - k: stringB for compare
+      v: string
+
+  description: |
+    3 way compare two strings in memcmp way.
+
+  return_type: bool
+  return:      -1 if A is smaller than B, +1 if A is greater than B, 0 otherwise
+  version:     1.4.2
+  mutable:     false
+  compatible:  false
+  example:     |
+    127.0.0.1:6379> set a hello
+    OK
+    127.0.0.1:6379> set b world
+    OK
+    127.0.0.1:6379> set c hello
+    OK
+    127.0.0.1:6379> compare a c
+    "0"
+    127.0.0.1:6379> compare a b
+    "-1"
+    127.0.0.1:6379> compare b a
+    "+1"
+    127.0.0.1:6379> mcompare a b c
+    1) "-1"
+    2) "0"
+  see_also:
+    items:
+      - MCOMPARE
+

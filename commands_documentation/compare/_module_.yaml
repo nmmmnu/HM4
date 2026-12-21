@@ -1,0 +1,29 @@
+id:          COMPARE
+name:        COMPARE
+
+version:     1.4.2
+
+description: |
+  <p>This module provides compare operations.</p>
+
+example_module:     |
+  127.0.0.1:6379> set a hello
+  OK
+  127.0.0.1:6379> set b world
+  OK
+  127.0.0.1:6379> set c hello
+  OK
+  127.0.0.1:6379> equals a b
+  (integer) 0
+  127.0.0.1:6379> mequals a b c
+  1) "0"
+  2) "1"
+  127.0.0.1:6379> compare a c
+  "0"
+  127.0.0.1:6379> compare a b
+  "-1"
+  127.0.0.1:6379> compare b a
+  "+1"
+  127.0.0.1:6379> mcompare a b c
+  1) "-1"
+  2) "0"

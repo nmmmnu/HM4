@@ -347,6 +347,15 @@
 			</ul>
 		</div>
 		<div>
+			<a href="#M::COMPARE">COMPARE</a>
+			<ul>
+				<li><a href="#C::EQUALS">EQUALS</a></li>
+				<li><a href="#C::MEQUALS">MEQUALS</a></li>
+				<li><a href="#C::COMPARE">COMPARE</a></li>
+				<li><a href="#C::MCOMPARE">MCOMPARE</a></li>
+			</ul>
+		</div>
+		<div>
 			<a href="#M::INFO">INFO</a>
 			<ul>
 				<li><a href="#C::INFO">INFO</a></li>
@@ -15568,6 +15577,313 @@ You can also think about it as this is N-th random number.
 			<h4>See Also:</h4>
 			<ul>
 				<li><a href="#C::RANDOM">RANDOM</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<a name="M::COMPARE"></a>
+		<h2>Module COMPARE</h2>
+
+		<h3><b>Description:</b></h3>
+		<blockquote><p>This module provides compare operations.</p>
+</blockquote>
+
+		<h3>Example:</h3>
+		<blockquote><pre class="x">127.0.0.1:6379&gt; set a hello
+OK
+127.0.0.1:6379&gt; set b world
+OK
+127.0.0.1:6379&gt; set c hello
+OK
+127.0.0.1:6379&gt; equals a b
+(integer) 0
+127.0.0.1:6379&gt; mequals a b c
+1) &quot;0&quot;
+2) &quot;1&quot;
+127.0.0.1:6379&gt; compare a c
+&quot;0&quot;
+127.0.0.1:6379&gt; compare a b
+&quot;-1&quot;
+127.0.0.1:6379&gt; compare b a
+&quot;+1&quot;
+127.0.0.1:6379&gt; mcompare a b c
+1) &quot;-1&quot;
+2) &quot;0&quot;
+</pre></blockquote>
+
+
+		<h3>Commands:</h3>
+		<ul>
+			<li><a href="#C::EQUALS">EQUALS</a></li>
+			<li><a href="#C::MEQUALS">MEQUALS</a></li>
+			<li><a href="#C::COMPARE">COMPARE</a></li>
+			<li><a href="#C::MCOMPARE">MCOMPARE</a></li>
+		</ul>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+
+		<div class="cmd" id="EQUALS">
+			<a name="C::EQUALS"></a>
+			<h4>EQUALS</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>EQUALS		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>COMPARE	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>EQUALS stringA stringB</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>stringA for compare</td>
+					<td>string</td>
+				</tr>
+				<tr>
+					<td>stringB for compare</td>
+					<td>string</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Compare two strings
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>bool</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>1 if strings are equals, 0 otherwise</blockquote>
+
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; set a hello
+OK
+127.0.0.1:6379&gt; set b world
+OK
+127.0.0.1:6379&gt; set c hello
+OK
+127.0.0.1:6379&gt; equals a b
+(integer) 0
+127.0.0.1:6379&gt; mequals a b c
+1) &quot;0&quot;
+2) &quot;1&quot;
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::MEQUALS">MEQUALS</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="MEQUALS">
+			<a name="C::MEQUALS"></a>
+			<h4>MEQUALS</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>MEQUALS		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>COMPARE	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>MEQUALS string [string1]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>string for compare</td>
+					<td>string</td>
+				</tr>
+				<tr>
+					<td>string1 for compare</td>
+					<td>string</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Compare several strings with first strings
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>arrays</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>1 if strings are equals, 0 otherwise</blockquote>
+
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; set a hello
+OK
+127.0.0.1:6379&gt; set b world
+OK
+127.0.0.1:6379&gt; set c hello
+OK
+127.0.0.1:6379&gt; equals a b
+(integer) 0
+127.0.0.1:6379&gt; mequals a b c
+1) &quot;0&quot;
+2) &quot;1&quot;
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::EQUALS">EQUALS</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="COMPARE">
+			<a name="C::COMPARE"></a>
+			<h4>COMPARE</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>COMPARE		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>COMPARE	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>COMPARE stringA stringB</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>stringA for compare</td>
+					<td>string</td>
+				</tr>
+				<tr>
+					<td>stringB for compare</td>
+					<td>string</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>3 way compare two strings in memcmp way.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>bool</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>-1 if A is smaller than B, +1 if A is greater than B, 0 otherwise</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>COMP</li>
+				<li>MEMCMP</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; set a hello
+OK
+127.0.0.1:6379&gt; set b world
+OK
+127.0.0.1:6379&gt; set c hello
+OK
+127.0.0.1:6379&gt; compare a c
+&quot;0&quot;
+127.0.0.1:6379&gt; compare a b
+&quot;-1&quot;
+127.0.0.1:6379&gt; compare b a
+&quot;+1&quot;
+127.0.0.1:6379&gt; mcompare a b c
+1) &quot;-1&quot;
+2) &quot;0&quot;
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::MCOMPARE">MCOMPARE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="MCOMPARE">
+			<a name="C::MCOMPARE"></a>
+			<h4>MCOMPARE</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>MCOMPARE		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>COMPARE	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>MCOMPARE string [string1]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>string for compare</td>
+					<td>string</td>
+				</tr>
+				<tr>
+					<td>string1 for compare</td>
+					<td>string</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>3 way compare several strings with first strings in memcmp way.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>array</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>-1 if A is smaller than B, +1 if A is greater than B, 0 otherwise</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>MCOMP</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; set a hello
+OK
+127.0.0.1:6379&gt; set b world
+OK
+127.0.0.1:6379&gt; set c hello
+OK
+127.0.0.1:6379&gt; compare a c
+&quot;0&quot;
+127.0.0.1:6379&gt; compare a b
+&quot;-1&quot;
+127.0.0.1:6379&gt; compare b a
+&quot;+1&quot;
+127.0.0.1:6379&gt; mcompare a b c
+1) &quot;-1&quot;
+2) &quot;0&quot;
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::COMPARE">COMPARE</a></li>
 			</ul>
 		</div>
 
