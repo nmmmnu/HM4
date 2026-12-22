@@ -163,6 +163,42 @@ namespace my_histogram{
 			return std::clamp(J, 0.00, 1.00);
 		}
 
+		double dice(const Counter *A, const Counter *B) const{
+			// sum(min(a, b))
+			// --------------
+			// sum(a) + sum(b)
+
+			auto const J = jaccard(A, B);
+
+			return (2 * J) / (1 + J);
+		}
+
+		#if 0
+		double dice(const Counter *A, const Counter *B) const{
+			// sum(min(a, b))
+			// --------------
+			// sum(a) + sum(b)
+
+			Counter intersect = 0;
+			Counter sum       = 0;
+
+			for (size_t i = 0; i < size(); ++i){
+				auto const a = betoh(A[i]);
+				auto const b = betoh(B[i]);
+
+				intersect += std::min(a, b);
+				sum       += a + b;
+			}
+
+			if (unionn == 0)
+				return 0.0;
+
+			auto const D = 2 * static_cast<double>(intersect) / static_cast<double>(sum);
+
+			return std::clamp(D, 0.00, 1.00);
+		}
+		#endif
+
 		double overlap(const Counter *A, const Counter *B) const{
 			// sum(min(a, b))
 			// -------------------

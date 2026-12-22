@@ -1,9 +1,9 @@
-- id:          HISTCOSINE
-  name:        HISTCOSINE
+- id:          HISTMDICE
+  name:        HISTMDICE
   aliases:
     items:
-    - HISTCOSINE
-  usage:       HISTCOSINE bounds key other
+    - HISTMDICE
+  usage:       HISTMDICE bounds key other [other]...
   params:
     items:
     - k: bounds
@@ -11,16 +11,15 @@
     - k: key
       v: the base key holding the histogram object
     - k: other
-      v: the target key holding the histogram object to compare against
+      v: one or more target keys holding histogram objects to compare against
 
   description: |
-    Computes the Cosine similarity between the histogram objects *key* and *other*, treating their bucket counters as vectors.<br />
-    The result ranges from `0.0` (orthogonal distributions) to `1.0` (proportional distributions with the same shape).
+    Computes the generalized Dice–Sørensen similarity index between the base histogram object *key* and one or more target histograms (*other*) in a single call.
 
-  return_type: double
-  return:      the Cosine similarity between 0.0 and 1.0
+  return_type: array
+  return:      array of Dice–Sørensen similarity indices between 0.0 and 1.0
   version:     1.4.2
-  complexity:  2 * READ
+  complexity:  N * READ
   mutable:     false
   compatible:  false
   example:     |
@@ -48,6 +47,14 @@
     +0.833333333333333
     +0.250000000000000
     +0.461538461538462
+    127.0.0.1:6379> histdice 1,2,3,4 a b
+    +0.909090909090909
+    127.0.0.1:6379> histdice 1,2,3,4 a c
+    +0.400000000000000
+    127.0.0.1:6379> histmdice 1,2,3,4 a b c d
+    +0.909090909090909
+    +0.400000000000000
+    +0.631578947368421
     127.0.0.1:6379> histcosine 1,2,3,4 a b
     +0.981155781039212
     127.0.0.1:6379> histcosine 1,2,3,4 a c
@@ -63,5 +70,7 @@
     - HISTMOVERLAP
     - HISTJACCARD
     - HISTMJACCARD
+    - HISTDICE
+    - HISTCOSINE
     - HISTMCOSINE
 

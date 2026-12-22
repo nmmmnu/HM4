@@ -1,0 +1,69 @@
+- id:          HISTCOSINE
+  name:        HISTCOSINE
+  aliases:
+    items:
+    - HISTCOSINE
+  usage:       HISTCOSINE bounds key other
+  params:
+    items:
+    - k: bounds
+      v: comma-separated list of sorted upper bucket bounds (e.g. "1,2,3,4" or "14,64").
+    - k: key
+      v: the base key holding the histogram object
+    - k: other
+      v: the target key holding the histogram object to compare against
+
+  description: |
+    Computes the Cosine similarity between the histogram objects *key* and *other*, treating their bucket counters as vectors.<br />
+    The result ranges from `0.0` (orthogonal distributions) to `1.0` (proportional distributions with the same shape).
+
+  return_type: double
+  return:      the Cosine similarity between 0.0 and 1.0
+  version:     1.4.2
+  complexity:  2 * READ
+  mutable:     false
+  compatible:  false
+  example:     |
+    127.0.0.1:6379> histsetall 1,2,3,4 a 0 1 2 3 4
+    OK
+    127.0.0.1:6379> histsetall 1,2,3,4 b 0 1 2 3 6
+    OK
+    127.0.0.1:6379> histsetall 1,2,3,4 c 4 3 2 1 0
+    OK
+    127.0.0.1:6379> histsetall 1,2,3,4 d 1 2 3 2 1
+    OK
+    127.0.0.1:6379> histoverlap 1,2,3,4 a b
+    +1.000000000000000
+    127.0.0.1:6379> histoverlap 1,2,3,4 a c
+    +0.400000000000000
+    127.0.0.1:6379> histmoverlap 1,2,3,4 a b c d
+    +1.000000000000000
+    +0.400000000000000
+    +0.666666666666667
+    127.0.0.1:6379> histjaccard 1,2,3,4 a b
+    +0.833333333333333
+    127.0.0.1:6379> histjaccard 1,2,3,4 a c
+    +0.250000000000000
+    127.0.0.1:6379> histmjaccard 1,2,3,4 a b c d
+    +0.833333333333333
+    +0.250000000000000
+    +0.461538461538462
+    127.0.0.1:6379> histcosine 1,2,3,4 a b
+    +0.981155781039212
+    127.0.0.1:6379> histcosine 1,2,3,4 a c
+    +0.333333333333333
+    127.0.0.1:6379> histmcosine 1,2,3,4 a b c d
+    +0.981155781039212
+    +0.333333333333333
+    +0.753937034925052
+
+  see_also:
+    items:
+    - HISTOVERLAP
+    - HISTMOVERLAP
+    - HISTJACCARD
+    - HISTMJACCARD
+    - HISTDICE
+    - HISTMDICE
+    - HISTCOSINE
+

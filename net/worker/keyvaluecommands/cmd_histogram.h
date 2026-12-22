@@ -196,6 +196,7 @@ namespace net::worker::commands::Histogram{
 		enum class Similarity : uint8_t{
 			OVERLAP	,
 			JACCARD	,
+			DICE	,
 			COSINE
 		};
 
@@ -207,6 +208,10 @@ namespace net::worker::commands::Histogram{
 
 			if constexpr(OP == Similarity::JACCARD){
 				return hist.jaccard(A, B);
+			}
+
+			if constexpr(OP == Similarity::DICE){
+				return hist.dice(A, B);
 			}
 
 			if constexpr(OP == Similarity::COSINE){
@@ -1047,6 +1052,26 @@ namespace net::worker::commands::Histogram{
 
 
 	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTDICE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTDICE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTDICE", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
+			return impl_::HISTJACCARD_process<OP>(p, db, result);
+		}
+
+	private:
+		constexpr static auto OP = impl_::Similarity::DICE;
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histdice",	"HISTDICE"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
 	struct HISTCOSINE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
 
 		HISTCOSINE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTCOSINE", std::begin(cmd__), std::end(cmd__)){}
@@ -1107,6 +1132,26 @@ namespace net::worker::commands::Histogram{
 
 
 	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMDICE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMDICE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMDICE", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return impl_::HISTMJACCARD_process<OP>(p, db, result, blob);
+		}
+
+	private:
+		constexpr static auto OP = impl_::Similarity::DICE;
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmdice",	"HISTMDICE"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
 	struct HISTMCOSINE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
 
 		HISTMCOSINE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMCOSINE", std::begin(cmd__), std::end(cmd__)){}
@@ -1156,6 +1201,8 @@ namespace net::worker::commands::Histogram{
 				HISTMOVERLAP		,
 				HISTJACCARD		,
 				HISTMJACCARD		,
+				HISTDICE		,
+				HISTMDICE		,
 				HISTCOSINE		,
 				HISTMCOSINE
 			>(pack);
