@@ -30,10 +30,14 @@
   see_also:
     items:
       - MHJACCARD
+      - MHDICE
+      - MHMDICE
       - MHOVERLAP
       - MHMOVERLAP
       - PFJACCARD
       - PFMJACCARD
+      - PFDICE
+      - PFMDICE
       - PFOVERLAP
       - PFMOVERLAP
 

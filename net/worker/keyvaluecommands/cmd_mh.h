@@ -146,6 +146,131 @@ namespace net::worker::commands::MH{
 			return result;
 		}
 
+		enum class Similarity : uint8_t{
+			OVERLAP	,
+			JACCARD	,
+			DICE
+		};
+
+		template<Similarity OP>
+		double jaccard(MH const &mh, const MHT *A, const MHT *B){
+			if constexpr(OP == Similarity::OVERLAP){
+				return mh.overlap(A, B);
+			}
+
+			if constexpr(OP == Similarity::JACCARD){
+				return mh.jaccard(A, B);
+			}
+
+			if constexpr(OP == Similarity::DICE){
+				return mh.dice(A, B);
+			}
+
+			return 0.0;
+		}
+
+		// MHJACCARD key bands keySub keySub2
+		template<Similarity OP, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void MHJACCARD_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result){
+			if (p.size() != 5)
+				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_4);
+
+			auto const keyN		= p[1];
+			auto const bandSize	= from_string<uint32_t>(p[2]);
+			auto const keySubA	= p[3];
+			auto const keySubB	= p[4];
+
+			if (!shared::index_token::valid(keyN, keySubA, keySubB))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			if (!bandSize || MH::bytes() % bandSize != 0)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			const auto *mhA = load_ptr(db, keyN, keySubA);
+
+			if (!mhA)
+				return result.set_0();
+
+			const auto *mhB = load_ptr(db, keyN, keySubB);
+
+			if (!mhB)
+				return result.set_0();
+
+			MH mh;
+
+			to_string_buffer_t buffer;
+
+			return result.set(
+				formatDouble(
+					jaccard<OP>(mh, mhA, mhB),
+					buffer
+				)
+			);
+		}
+
+		// MHMJACCARD key bands keySub keySub2...
+		template<Similarity OP, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void MHMJACCARD_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg = 4;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_MORE_PARAMS_4);
+
+			auto const keyN		= p[1];
+			auto const bandSize	= from_string<uint32_t>(p[2]);
+			auto const keySubA	= p[3];
+
+			if (!shared::index_token::valid(keyN, keySubA))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			using namespace impl_;
+
+			if (!bandSize || MH::bytes() % bandSize != 0)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+				if (const auto &keySub = *itk; !shared::index_token::valid(keySub))
+					return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			auto &container = blob.construct<OutputBlob::SmallContainer>();
+
+			const auto *mhA = load_ptr(db, keyN, keySubA);
+
+			if (!mhA){
+				// main MinHash does not exists
+
+				for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+					container.push_back("0");
+
+				return result.set_container(container);
+			}
+
+			auto &bcontainer = blob.construct<OutputBlob::SmallBufferContainer>();
+
+			MH mh;
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk){
+				const auto *mhB = load_ptr(db, keyN, *itk);
+
+				if (!mhB){
+					container.push_back("0");
+
+					continue;
+				}
+
+				bcontainer.push_back();
+
+				container.push_back(
+					formatDouble(
+						jaccard<OP>(mh, mhA, mhB),
+						bcontainer.back()
+					)
+				);
+			}
+
+			return result.set_container(container);
+		}
+
 	} // namespace impl_
 
 
@@ -595,50 +720,11 @@ namespace net::worker::commands::MH{
 
 		MHJACCARD() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("MHJACCARD", std::begin(cmd__), std::end(cmd__)){}
 
-		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
-			return process__(p, db, result);
-		}
-
-	private:
 		// MHJACCARD key bands keySub keySub2
-		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result){
-
-			if (p.size() != 5)
-				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_4);
-
-			auto const keyN		= p[1];
-			auto const bandSize	= from_string<uint32_t>(p[2]);
-			auto const keySubA	= p[3];
-			auto const keySubB	= p[4];
-
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
 			using namespace impl_;
 
-			if (!shared::index_token::valid(keyN, keySubA, keySubB))
-				return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
-			if (!bandSize || MH::bytes() % bandSize != 0)
-				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
-
-			const auto *mhA = load_ptr(db, keyN, keySubA);
-
-			if (!mhA)
-				return result.set_0();
-
-			const auto *mhB = load_ptr(db, keyN, keySubB);
-
-			if (!mhB)
-				return result.set_0();
-
-			MH mh;
-
-			to_string_buffer_t buffer;
-
-			return result.set(
-				formatDouble(
-					mh.jaccard(mhA, mhB),
-					buffer
-				)
-			);
+			return MHJACCARD_process<Similarity::JACCARD>(p, db, result);
 		}
 
 	private:
@@ -654,71 +740,11 @@ namespace net::worker::commands::MH{
 
 		MHMJACCARD() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("MHMJACCARD", std::begin(cmd__), std::end(cmd__)){}
 
-		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
-			return process__(p, db, result, blob);
-		}
-
-	private:
 		// MHMJACCARD key bands keySub keySub2...
-		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
-			auto const varg = 4;
-
-			if (p.size() < varg + 1)
-				return result.set_error(ResultErrorMessages::NEED_MORE_PARAMS_4);
-
-			auto const keyN		= p[1];
-			auto const bandSize	= from_string<uint32_t>(p[2]);
-			auto const keySubA	= p[3];
-
-			if (!shared::index_token::valid(keyN, keySubA))
-				return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
 			using namespace impl_;
 
-			if (!bandSize || MH::bytes() % bandSize != 0)
-				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
-
-			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
-				if (const auto &keySub = *itk; !shared::index_token::valid(keySub))
-					return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
-			auto &container = blob.construct<OutputBlob::SmallContainer>();
-
-			const auto *mhA = load_ptr(db, keyN, keySubA);
-
-			if (!mhA){
-				// main MinHash does not exists
-
-				for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
-					container.push_back("0");
-
-				return result.set_container(container);
-			}
-
-			auto &bcontainer = blob.construct<OutputBlob::SmallBufferContainer>();
-
-			MH mh;
-
-			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk){
-				const auto *mhB = load_ptr(db, keyN, *itk);
-
-				if (!mhB){
-					container.push_back("0");
-
-					continue;
-				}
-
-				bcontainer.push_back();
-
-				container.push_back(
-					formatDouble(
-						mh.jaccard(mhA, mhB),
-						bcontainer.back()
-					)
-				);
-			}
-
-			return result.set_container(container);
+			return MHMJACCARD_process<Similarity::JACCARD>(p, db, result, blob);
 		}
 
 	private:
@@ -730,54 +756,54 @@ namespace net::worker::commands::MH{
 
 
 	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct MHDICE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		MHDICE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("MHDICE", std::begin(cmd__), std::end(cmd__)){}
+
+		// MHOVERLAP key bands keySub keySub2
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
+			using namespace impl_;
+
+			return MHJACCARD_process<Similarity::DICE>(p, db, result);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"mhdice",	"MHDICE"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct MHMDICE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		MHMDICE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("MHMDICE", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return MHMJACCARD_process<Similarity::DICE>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"mhmdice",	"MHMDICE"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
 	struct MHOVERLAP : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
 
 		MHOVERLAP() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("MHOVERLAP", std::begin(cmd__), std::end(cmd__)){}
 
-		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
-			return process__(p, db, result);
-		}
-
-	private:
 		// MHOVERLAP key bands keySub keySub2
-		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result){
-
-			if (p.size() != 5)
-				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_4);
-
-			auto const keyN		= p[1];
-			auto const bandSize	= from_string<uint32_t>(p[2]);
-			auto const keySubA	= p[3];
-			auto const keySubB	= p[4];
-
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
 			using namespace impl_;
 
-			if (!shared::index_token::valid(keyN, keySubA, keySubB))
-				return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
-			if (!bandSize || MH::bytes() % bandSize != 0)
-				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
-
-			const auto *mhA = load_ptr(db, keyN, keySubA);
-
-			if (!mhA)
-				return result.set_0();
-
-			const auto *mhB = load_ptr(db, keyN, keySubB);
-
-			if (!mhB)
-				return result.set_0();
-
-			MH mh;
-
-			to_string_buffer_t buffer;
-
-			return result.set(
-				formatDouble(
-					mh.overlap(mhA, mhB),
-					buffer
-				)
-			);
+			return MHJACCARD_process<Similarity::OVERLAP>(p, db, result);
 		}
 
 	private:
@@ -794,70 +820,9 @@ namespace net::worker::commands::MH{
 		MHMOVERLAP() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("MHMOVERLAP", std::begin(cmd__), std::end(cmd__)){}
 
 		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
-			return process__(p, db, result, blob);
-		}
-
-	private:
-		// MHMOVERLAP key bands keySub keySub2...
-		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
-			auto const varg = 4;
-
-			if (p.size() < varg + 1)
-				return result.set_error(ResultErrorMessages::NEED_MORE_PARAMS_4);
-
-			auto const keyN		= p[1];
-			auto const bandSize	= from_string<uint32_t>(p[2]);
-			auto const keySubA	= p[3];
-
-			if (!shared::index_token::valid(keyN, keySubA))
-				return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
 			using namespace impl_;
 
-			if (!bandSize || MH::bytes() % bandSize != 0)
-				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
-
-			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
-				if (const auto &keySub = *itk; !shared::index_token::valid(keySub))
-					return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
-			auto &container = blob.construct<OutputBlob::SmallContainer>();
-
-			const auto *mhA = load_ptr(db, keyN, keySubA);
-
-			if (!mhA){
-				// main MinHash does not exists
-
-				for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
-					container.push_back("0");
-
-				return result.set_container(container);
-			}
-
-			auto &bcontainer = blob.construct<OutputBlob::SmallBufferContainer>();
-
-			MH mh;
-
-			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk){
-				const auto *mhB = load_ptr(db, keyN, *itk);
-
-				if (!mhB){
-					container.push_back("0");
-
-					continue;
-				}
-
-				bcontainer.push_back();
-
-				container.push_back(
-					formatDouble(
-						mh.overlap(mhA, mhB),
-						bcontainer.back()
-					)
-				);
-			}
-
-			return result.set_container(container);
+			return MHMJACCARD_process<Similarity::OVERLAP>(p, db, result, blob);
 		}
 
 	private:
@@ -900,6 +865,8 @@ namespace net::worker::commands::MH{
 				MHSIM		,
 				MHJACCARD	,
 				MHMJACCARD	,
+				MHDICE		,
+				MHMDICE		,
 				MHOVERLAP	,
 				MHMOVERLAP	,
 				MHBITS

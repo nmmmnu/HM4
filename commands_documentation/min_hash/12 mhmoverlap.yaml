@@ -31,9 +31,13 @@
     items:
       - MHJACCARD
       - MHMJACCARD
+      - MHDICE
+      - MHMDICE
       - MHOVERLAP
       - PFJACCARD
       - PFMJACCARD
+      - PFDICE
+      - PFMDICE
       - PFOVERLAP
       - PFMOVERLAP
 

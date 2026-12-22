@@ -116,6 +116,15 @@ namespace minhash{
 		}
 
 		[[nodiscard]]
+		constexpr static double dice(const MHT *a, const MHT *b){
+			// D = 2 * J / (1 + J)
+
+			auto const J = jaccard(a, b);
+
+			return (2.0 * J) / (1.0 + J);
+		}
+
+		[[nodiscard]]
 		constexpr static double overlap(const MHT *a, const MHT *b){
 			// O = (a ^ b) / min(a, b)
 

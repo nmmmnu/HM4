@@ -16,6 +16,12 @@ MHJACCARD,	"MHJACCARD"
 mhmjaccard,	"MHMJACCARD"
 MHMJACCARD,	"MHMJACCARD"
 # ---
+mhdice,		"MHDICE"
+MHDICE,		"MHDICE"
+# ---
+mhmdice,	"MHMDICE"
+MHMDICE,	"MHMDICE"
+# ---
 mhoverlap,	"MHOVERLAP"
 MHOVERLAP,	"MHOVERLAP"
 # ---
