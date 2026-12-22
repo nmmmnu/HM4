@@ -28,6 +28,16 @@ PFMJACCARD,	"PFMJACCARD"
 hllmjaccard,	"PFMJACCARD"
 HLLMJACCARD,	"PFMJACCARD"
 # ---
+pfdice,		"PFDICE"
+PFDICE,		"PFDICE"
+hlldice,	"PFDICE"
+HLLDICE,	"PFDICE"
+# ---
+pfmdice,	"PFMDICE"
+PFMDICE,	"PFMDICE"
+hllmdice,	"PFMDICE"
+HLLMDICE,	"PFMDICE"
+# ---
 pfoverlap,	"PFOVERLAP"
 PFOVERLAP,	"PFOVERLAP"
 hlloverlap,	"PFOVERLAP"

@@ -240,6 +240,16 @@ namespace hyperloglog{
 			return std::clamp(J, 0.00, 1.00);
 		}
 
+		double dice(uint8_t *_, const uint8_t *A, const uint8_t *B) const{
+		//	^ = intersect, u = union
+
+		//	D = 2 * (A ^ B) / (A + B)
+		//	D = 2 * ( (A) + (B) - (A u B) ) / ( (A) + (B) )
+
+			auto const J = jaccard(_, A, B);
+			return (2.0 * J) / (1.0 + J);
+		}
+
 		double overlap(uint8_t *_, const uint8_t *A, const uint8_t *B) const{
 		//	^ = intersect, u = union
 

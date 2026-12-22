@@ -125,6 +125,40 @@ return array(
 	),
 
 	new Cmd(
+			"PFDICE",
+
+			"PFDICE / HLLDICE [key1] [key2]",
+
+			"Estimate Dice–Sørensen similarity of two sets, e.g.<br />" .
+			"D(A, B) = 2 * |A ∩ B| / (|A| + |B|)",
+			"string (float)",
+			"estimated Dice–Sørensen similarity of two sets",
+			"1.3.15.1",
+			"2 * READ",
+			false,
+			false,
+
+			"hll"
+	),
+
+	new Cmd(
+			"PFMDICE",
+
+			"PFMDICE / HLLMDICE [key] [key]...",
+
+			"Estimate Dice–Sørensen similarity of multiple sets, e.g.<br />" .
+			"J(A, B) = |A &cap; B| / |A &cup; B|)",
+			"array",
+			"estimated Dice–Sørensen similarity of two sets - first key against second, then first key against third and so on",
+			"1.3.15.1",
+			"N * READ",
+			false,
+			false,
+
+			"hll"
+	),
+
+	new Cmd(
 			"PFOVERLAP",
 
 			"PFOVERLAP / HLLOVERLAP [key1] [key2]",

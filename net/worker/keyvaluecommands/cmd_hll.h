@@ -54,6 +54,126 @@ namespace net::worker::commands::HLL{
 				return { buffer.data(), result.size };
 		}
 
+		enum class Similarity : uint8_t{
+			OVERLAP	,
+			JACCARD	,
+			DICE
+		};
+
+		template<Similarity OP>
+		double jaccard(hyperloglog::HyperLogLogOperationsRaw &hll_ops, uint8_t *hllBuffer, const uint8_t *A, const uint8_t *B){
+			auto &_ = hllBuffer;
+
+			if constexpr(OP == Similarity::OVERLAP){
+				return hll_ops.overlap(_, A, B);
+			}
+
+			if constexpr(OP == Similarity::JACCARD){
+				return hll_ops.jaccard(_, A, B);
+			}
+
+			if constexpr(OP == Similarity::DICE){
+				return hll_ops.dice(_, A, B);
+			}
+
+			return 0.0;
+		}
+
+		// PFJACCARD key otherkey
+		template<Similarity OP, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void PFJACCARD_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, uint8_t *hllBuffer){
+
+			if (p.size() != 3)
+				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_2);
+
+			const auto &key = p[1];
+
+			if (!hm4::Pair::isKeyValid(key))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			const auto &otherKey = p[2];
+
+			if (!hm4::Pair::isKeyValid(otherKey))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			const auto *hllA = load_ptr(*db, key);
+
+			if (!hllA)
+				return result.set_0();
+
+			const auto *hllB = load_ptr(*db, otherKey);
+
+			if (!hllB)
+				return result.set_0();
+
+			auto hll_ops = createHLL().getOperations();
+
+			to_string_buffer_t buffer;
+
+			return result.set(
+				formatDouble(
+					jaccard<OP>(hll_ops, hllBuffer, hllA, hllB),
+					buffer
+				)
+			);
+		}
+
+		// PFMJACCARD key otherkey...
+		template<Similarity OP, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void PFMJACCARD_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, uint8_t *hllBuffer, OutputBlob &blob){
+			if (p.size() < 3)
+				return result.set_error(ResultErrorMessages::NEED_MORE_PARAMS_2);
+
+			auto const varg = 2;
+
+			const auto &key = p[1];
+
+			if (!hm4::Pair::isKeyValid(key))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+				if (const auto &key = *itk; !hm4::Pair::isKeyValid(key))
+					return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			auto &container = blob.construct<OutputBlob::Container>();
+
+			const auto *hllA = load_ptr(*db, key);
+
+			if (!hllA){
+				// main HLL does not exists
+
+				for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+					container.push_back("0");
+
+				return result.set_container(container);
+			}
+
+			auto &bcontainer = blob.construct<OutputBlob::BufferContainer>();
+
+			auto hll_ops = createHLL().getOperations();
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk){
+				const auto *hllB = load_ptr(*db, *itk);
+
+				if (!hllB){
+					container.push_back("0");
+
+					continue;
+				}
+
+				bcontainer.push_back();
+
+				container.push_back(
+					formatDouble(
+						jaccard<OP>(hll_ops, hllBuffer, hllA, hllB),
+						bcontainer.back()
+					)
+				);
+			}
+
+			return result.set_container(container);
+		}
+
 	} // namespace impl_
 
 
@@ -458,51 +578,11 @@ namespace net::worker::commands::HLL{
 
 		PFJACCARD() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("PFJACCARD", std::begin(cmd__), std::end(cmd__)){}
 
-		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
-			return process_(p, db, result);
-		}
-
-	private:
 		// PFJACCARD key otherkey
-		void process_(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result){
-
-			if (p.size() != 3)
-				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_2);
-
-			const auto &key = p[1];
-
-			if (!hm4::Pair::isKeyValid(key))
-				return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
-			const auto &otherKey = p[2];
-
-			if (!hm4::Pair::isKeyValid(otherKey))
-				return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
 			using namespace impl_;
 
-			const auto *hllA = load_ptr(*db, key);
-
-			if (!hllA)
-				return result.set_0();
-
-			const auto *hllB = load_ptr(*db, otherKey);
-
-			if (!hllB)
-				return result.set_0();
-
-			auto hll_ops = createHLL().getOperations();
-
-			auto &_ = buffer_;
-
-			to_string_buffer_t buffer;
-
-			return result.set(
-				formatDouble(
-					hll_ops.jaccard(_, hllA, hllB),
-					buffer
-				)
-			);
+			return PFJACCARD_process<Similarity::JACCARD>(p, db, result, buffer_);
 		}
 
 	private:
@@ -522,69 +602,11 @@ namespace net::worker::commands::HLL{
 
 		PFMJACCARD() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("PFMJACCARD", std::begin(cmd__), std::end(cmd__)){}
 
+		// PFMJACCARD key otherkey...
 		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
-			return process_(p, db, result, blob);
-		}
-
-	private:
-		// PFJACCARD key otherkey...
-		void process_(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
-
-			if (p.size() < 3)
-				return result.set_error(ResultErrorMessages::NEED_MORE_PARAMS_2);
-
-			auto const varg = 2;
-
-			const auto &key = p[1];
-
-			if (!hm4::Pair::isKeyValid(key))
-				return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
-			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
-				if (const auto &key = *itk; !hm4::Pair::isKeyValid(key))
-					return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
 			using namespace impl_;
 
-			auto &container = blob.construct<OutputBlob::Container>();
-
-			const auto *hllA = load_ptr(*db, key);
-
-			if (!hllA){
-				// main HLL does not exists
-
-				for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
-					container.push_back("0");
-
-				return result.set_container(container);
-			}
-
-			auto &bcontainer = blob.construct<OutputBlob::BufferContainer>();
-
-			auto hll_ops = createHLL().getOperations();
-
-			auto &_ = buffer_;
-
-			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk){
-				const auto *hllB = load_ptr(*db, *itk);
-
-				if (!hllB){
-					container.push_back("0");
-
-					continue;
-				}
-
-				bcontainer.push_back();
-
-				container.push_back(
-					formatDouble(
-						hll_ops.jaccard(_, hllA, hllB),
-						bcontainer.back()
-					)
-				);
-			}
-
-			return result.set_container(container);
+			return PFMJACCARD_process<Similarity::JACCARD>(p, db, result, buffer_, blob);
 		}
 
 	private:
@@ -600,56 +622,63 @@ namespace net::worker::commands::HLL{
 
 
 	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct PFDICE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		PFDICE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("PFDICE", std::begin(cmd__), std::end(cmd__)){}
+
+		// PFDICE key otherkey
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
+			using namespace impl_;
+
+			return PFJACCARD_process<Similarity::DICE>(p, db, result, buffer_);
+		}
+
+	private:
+		uint8_t buffer_[impl_::HLL_M];
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"pfdice",	"PFDICE"		,
+			"hlldice",	"HLLDICE"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct PFMDICE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		PFMDICE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("PFMDICE", std::begin(cmd__), std::end(cmd__)){}
+
+		// PFMDICE key otherkey...
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return PFMJACCARD_process<Similarity::JACCARD>(p, db, result, buffer_, blob);
+		}
+
+	private:
+		uint8_t buffer_[impl_::HLL_M];
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"pfmdice",	"PFMDICE"		,
+			"hllmdice",	"HLLMDICE"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
 	struct PFOVERLAP : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
 
 		PFOVERLAP() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("PFOVERLAP", std::begin(cmd__), std::end(cmd__)){}
 
-		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
-			return process_(p, db, result);
-		}
-
-	private:
 		// PFOVERLAP key otherkey
-		void process_(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result){
-
-
-			if (p.size() != 3)
-				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_2);
-
-			const auto &key = p[1];
-
-			if (!hm4::Pair::isKeyValid(key))
-				return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
-			const auto &otherKey = p[2];
-
-			if (!hm4::Pair::isKeyValid(otherKey))
-				return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
 			using namespace impl_;
 
-			const auto *hllA = load_ptr(*db, key);
-
-			if (!hllA)
-				return result.set_0();
-
-			const auto *hllB = load_ptr(*db, otherKey);
-
-			if (!hllB)
-				return result.set_0();
-
-			auto hll_ops = createHLL().getOperations();
-
-			auto &_ = buffer_;
-
-			to_string_buffer_t buffer;
-
-			return result.set(
-				formatDouble(
-					hll_ops.overlap(_, hllA, hllB),
-					buffer
-				)
-			);
+			return PFJACCARD_process<Similarity::OVERLAP>(p, db, result, buffer_);
 		}
 
 	private:
@@ -670,69 +699,11 @@ namespace net::worker::commands::HLL{
 
 		PFMOVERLAP() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("PFMOVERLAP", std::begin(cmd__), std::end(cmd__)){}
 
+		// PFMOVERLAP key otherkey...
 		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
-			return process_(p, db, result, blob);
-		}
-
-	private:
-		// PFOVERLAP key otherkey...
-		void process_(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
-
-			if (p.size() < 3)
-				return result.set_error(ResultErrorMessages::NEED_MORE_PARAMS_2);
-
-			auto const varg = 2;
-
-			const auto &key = p[1];
-
-			if (!hm4::Pair::isKeyValid(key))
-				return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
-			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
-				if (const auto &key = *itk; !hm4::Pair::isKeyValid(key))
-					return result.set_error(ResultErrorMessages::EMPTY_KEY);
-
 			using namespace impl_;
 
-			auto &container = blob.construct<OutputBlob::Container>();
-
-			const auto *hllA = load_ptr(*db, key);
-
-			if (!hllA){
-				// main HLL does not exists
-
-				for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
-					container.push_back("0");
-
-				return result.set_container(container);
-			}
-
-			auto &bcontainer = blob.construct<OutputBlob::BufferContainer>();
-
-			auto hll_ops = createHLL().getOperations();
-
-			auto &_ = buffer_;
-
-			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk){
-				const auto *hllB = load_ptr(*db, *itk);
-
-				if (!hllB){
-					container.push_back("0");
-
-					continue;
-				}
-
-				bcontainer.push_back();
-
-				container.push_back(
-					formatDouble(
-						hll_ops.overlap(_, hllA, hllB),
-						bcontainer.back()
-					)
-				);
-			}
-
-			return result.set_container(container);
+			return PFMJACCARD_process<Similarity::JACCARD>(p, db, result, buffer_, blob);
 		}
 
 	private:
@@ -956,6 +927,8 @@ namespace net::worker::commands::HLL{
 				PFINTERSECT	,
 				PFJACCARD	,
 				PFMJACCARD	,
+				PFDICE		,
+				PFMDICE		,
 				PFOVERLAP	,
 				PFMOVERLAP	,
 				PFMERGE		,

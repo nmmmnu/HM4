@@ -333,6 +333,8 @@
 				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
 				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
 				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTDICE">HISTDICE</a></li>
+				<li><a href="#C::HISTMDICE">HISTMDICE</a></li>
 				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
 				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
 			</ul>
@@ -14484,6 +14486,8 @@ OK
 			<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
 			<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
 			<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+			<li><a href="#C::HISTDICE">HISTDICE</a></li>
+			<li><a href="#C::HISTMDICE">HISTMDICE</a></li>
 			<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
 			<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
 		</ul>
@@ -15592,6 +15596,8 @@ OK
 				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
 				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
 				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTDICE">HISTDICE</a></li>
+				<li><a href="#C::HISTMDICE">HISTMDICE</a></li>
 				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
 				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
 			</ul>
@@ -15688,6 +15694,8 @@ OK
 				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
 				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
 				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTDICE">HISTDICE</a></li>
+				<li><a href="#C::HISTMDICE">HISTMDICE</a></li>
 				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
 				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
 			</ul>
@@ -15785,6 +15793,8 @@ OK
 				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
 				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
 				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTDICE">HISTDICE</a></li>
+				<li><a href="#C::HISTMDICE">HISTMDICE</a></li>
 				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
 				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
 			</ul>
@@ -15881,6 +15891,221 @@ OK
 				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
 				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
 				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
+				<li><a href="#C::HISTDICE">HISTDICE</a></li>
+				<li><a href="#C::HISTMDICE">HISTMDICE</a></li>
+				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
+				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTDICE">
+			<a name="C::HISTDICE"></a>
+			<h4>HISTDICE</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTDICE		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>2 * READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTDICE bounds key other</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the base key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>other</td>
+					<td>the target key holding the histogram object to compare against</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes the generalized Dice–Sørensen similarity index between the histogram objects *key* and *other*.<br />
+The result ranges from `0.0` (completely disjoint distributions) to `1.0` (identical distributions).
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>double</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>the Dice–Sørensen similarity index between 0.0 and 1.0</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTDICE</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; histsetall 1,2,3,4 a 0 1 2 3 4
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 b 0 1 2 3 6
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 c 4 3 2 1 0
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 d 1 2 3 2 1
+OK
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a b
++1.000000000000000
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a c
++0.400000000000000
+127.0.0.1:6379&gt; histmoverlap 1,2,3,4 a b c d
++1.000000000000000
++0.400000000000000
++0.666666666666667
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a b
++0.833333333333333
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a c
++0.250000000000000
+127.0.0.1:6379&gt; histmjaccard 1,2,3,4 a b c d
++0.833333333333333
++0.250000000000000
++0.461538461538462
+127.0.0.1:6379&gt; histdice 1,2,3,4 a b
++0.909090909090909
+127.0.0.1:6379&gt; histdice 1,2,3,4 a c
++0.400000000000000
+127.0.0.1:6379&gt; histmdice 1,2,3,4 a b c d
++0.909090909090909
++0.400000000000000
++0.631578947368421
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a b
++0.981155781039212
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a c
++0.333333333333333
+127.0.0.1:6379&gt; histmcosine 1,2,3,4 a b c d
++0.981155781039212
++0.333333333333333
++0.753937034925052
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
+				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
+				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
+				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTMDICE">HISTMDICE</a></li>
+				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
+				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTMDICE">
+			<a name="C::HISTMDICE"></a>
+			<h4>HISTMDICE</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTMDICE		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>N * READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTMDICE bounds key other [other]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the base key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>other</td>
+					<td>one or more target keys holding histogram objects to compare against</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes the generalized Dice–Sørensen similarity index between the base histogram object *key* and one or more target histograms (*other*) in a single call.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>array</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>array of Dice–Sørensen similarity indices between 0.0 and 1.0</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTMDICE</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; histsetall 1,2,3,4 a 0 1 2 3 4
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 b 0 1 2 3 6
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 c 4 3 2 1 0
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 d 1 2 3 2 1
+OK
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a b
++1.000000000000000
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a c
++0.400000000000000
+127.0.0.1:6379&gt; histmoverlap 1,2,3,4 a b c d
++1.000000000000000
++0.400000000000000
++0.666666666666667
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a b
++0.833333333333333
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a c
++0.250000000000000
+127.0.0.1:6379&gt; histmjaccard 1,2,3,4 a b c d
++0.833333333333333
++0.250000000000000
++0.461538461538462
+127.0.0.1:6379&gt; histdice 1,2,3,4 a b
++0.909090909090909
+127.0.0.1:6379&gt; histdice 1,2,3,4 a c
++0.400000000000000
+127.0.0.1:6379&gt; histmdice 1,2,3,4 a b c d
++0.909090909090909
++0.400000000000000
++0.631578947368421
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a b
++0.981155781039212
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a c
++0.333333333333333
+127.0.0.1:6379&gt; histmcosine 1,2,3,4 a b c d
++0.981155781039212
++0.333333333333333
++0.753937034925052
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
+				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
+				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
+				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTDICE">HISTDICE</a></li>
 				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
 				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
 			</ul>
@@ -15979,7 +16204,9 @@ OK
 				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
 				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
 				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
-				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
+				<li><a href="#C::HISTDICE">HISTDICE</a></li>
+				<li><a href="#C::HISTMDICE">HISTMDICE</a></li>
+				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
 			</ul>
 		</div>
 
@@ -16074,7 +16301,8 @@ OK
 				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
 				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
 				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
-				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTDICE">HISTDICE</a></li>
+				<li><a href="#C::HISTMDICE">HISTMDICE</a></li>
 				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
 			</ul>
 		</div>
