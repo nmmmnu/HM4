@@ -1,0 +1,53 @@
+- id:          HISTSET
+  name:        HISTSET
+  aliases:
+    items:
+    - HISTSET
+  usage:       HISTSET bounds key index value [index value]...
+  params:
+    items:
+    - k: bounds
+      v: comma-separated list of sorted upper bucket bounds (e.g. "1,2,3,4" or "14,64").
+    - k: key
+      v: the key holding the histogram object
+    - k: index
+      v: zero-based bucket index to update (including the implicit trailing +Inf bucket at index N)
+    - k: value
+      v: exact counter value to set for the specified bucket
+
+  description: |
+    Selectively updates one or more bucket counters in the histogram object *key* using pairs of *index* and *value*.<br />
+    All other buckets remain unchanged. If *key* does not exist yet, it is initialized automatically for the given *bounds*.
+
+  return_type: OK
+  return:      OK
+  version:     1.4.2
+  complexity:  WRITE
+  mutable:     true
+  compatible:  false
+  example:     |
+    127.0.0.1:6379> # hotel reviews with 1 to 5 stars as frequency table
+    OK
+    127.0.0.1:6379> del a
+    (integer) 1
+    127.0.0.1:6379> histsetall 1,2,3,4 a 5 4 3 2 1
+    OK
+    127.0.0.1:6379> histhuman 1,2,3,4 a
+    ( ...          1 ]          5    33.33    33.33 ####
+    ( ...          2 ]          4    26.67    60.00 ###
+    ( ...          3 ]          3    20.00    80.00 ##
+    ( ...          4 ]          2    13.33    93.33 #
+    ( ...        Inf ]          1     6.67   100.00 #
+
+    127.0.0.1:6379> histset 1,2,3,4 a 0 10 4 0
+    OK
+    127.0.0.1:6379> histhuman 1,2,3,4 a
+    ( ...          1 ]         10    52.63    52.63 #######
+    ( ...          2 ]          4    21.05    73.68 ##
+    ( ...          3 ]          3    15.79    89.47 ##
+    ( ...          4 ]          2    10.53   100.00 #
+    ( ...        Inf ]          0     0.00   100.00
+
+  see_also:
+    items:
+    - HISTSETALL

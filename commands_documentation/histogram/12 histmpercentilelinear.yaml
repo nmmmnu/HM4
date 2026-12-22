@@ -1,0 +1,56 @@
+- id:          HISTMPERCENTILELINEAR
+  name:        HISTMPERCENTILELINEAR
+  aliases:
+    items:
+    - HISTMPERCENTILELINEAR
+  usage:       HISTMPERCENTILELINEAR bounds key percentile [percentile]...
+  params:
+    items:
+    - k: bounds
+      v: comma-separated list of sorted upper bucket bounds (e.g. "1,2,3,4" or "14,64").
+    - k: key
+      v: the key holding the histogram object
+    - k: percentile
+      v: one or more target percentile values to compute (e.g. 50, 90, 95)
+
+  description: |
+    Computes multiple percentiles from the histogram object *key* in a single call using linear interpolation within each matching bucket.<br />
+    Unlike *HISTMPERCENTILE*, which returns the discrete upper bound of each bucket, this command estimates continuous values assuming uniform distribution inside the buckets.
+
+  return_type: array
+  return:      array of interpolated percentile values
+  version:     1.4.2
+  complexity:  READ
+  mutable:     false
+  compatible:  false
+  example:     |
+    127.0.0.1:6379> # hotel reviews with 1 to 5 stars as frequency table
+    OK
+    127.0.0.1:6379> del a
+    1
+    127.0.0.1:6379> histsetall 1,2,3,4 a 5 4 3 2 1
+    OK
+    127.0.0.1:6379> histhuman 1,2,3,4 a
+    ( ...          1 ]          5    33.33    33.33 ####
+    ( ...          2 ]          4    26.67    60.00 ###
+    ( ...          3 ]          3    20.00    80.00 ##
+    ( ...          4 ]          2    13.33    93.33 #
+    ( ...        Inf ]          1     6.67   100.00 #
+    127.0.0.1:6379> histpercentilelinear 1,2,3,4 a 50
+    +1.625000000000000
+    127.0.0.1:6379> histpercentile 1,2,3,4 a 50
+    +2.000000000000000
+    127.0.0.1:6379> histmpercentilelinear 1,2,3,4 a 50 90 95
+    +1.625000000000000
+    +3.750000000000000
+    +4.000000000000000
+    127.0.0.1:6379> histmpercentile 1,2,3,4 a 50 90 95
+    +2.000000000000000
+    +4.000000000000000
+    +4.000000000000000
+
+  see_also:
+    items:
+    - HISTPERCENTILELINEAR
+    - HISTPERCENTILE
+    - HISTMPERCENTILE

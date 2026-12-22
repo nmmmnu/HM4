@@ -1,0 +1,42 @@
+- id:          HISTCOUNTERS
+  name:        HISTCOUNTERS
+  aliases:
+    items:
+    - HISTCOUNTERS
+  usage:       HISTCOUNTERS bounds key [key]...
+  params:
+    items:
+    - k: bounds
+      v: comma-separated list of sorted upper bucket bounds (e.g. "1,2,3,4" or "14,64").
+    - k: key
+      v: one or more keys holding histogram objects (their counters are summed if multiple keys are provided)
+
+  description: |
+    Returns an array of the individual bucket counter values, including the implicit trailing `+Inf` bucket.<br />
+    If multiple *key* arguments are provided, their counters are summed bucket by bucket into a single combined result.
+
+  return_type: array
+  return:      array of integer counter values for all buckets (including `+Inf`)
+  version:     1.4.2
+  complexity:  READ
+  mutable:     false
+  compatible:  false
+  example:     |
+    127.0.0.1:6379> # hotel reviews with 1 to 5 stars as frequency table
+    OK
+    127.0.0.1:6379> del a
+    (integer) 1
+    127.0.0.1:6379> histsetall 1,2,3,4 a 5 4 3 2 1
+    OK
+    127.0.0.1:6379> histcounters 1,2,3,4 a
+    1) "5"
+    2) "4"
+    3) "3"
+    4) "2"
+    5) "1"
+    127.0.0.1:6379> histcount 1,2,3,4 a
+    (integer) 15
+
+  see_also:
+    items:
+    - HISTCOUNT

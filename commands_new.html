@@ -314,6 +314,30 @@
 			</ul>
 		</div>
 		<div>
+			<a href="#M::HISTOGRAM">HISTOGRAM</a>
+			<ul>
+				<li><a href="#C::HISTRESERVE">HISTRESERVE</a></li>
+				<li><a href="#C::HISTSETALL">HISTSETALL</a></li>
+				<li><a href="#C::HISTSET">HISTSET</a></li>
+				<li><a href="#C::HISTADD">HISTADD</a></li>
+				<li><a href="#C::HISTREM">HISTREM</a></li>
+				<li><a href="#C::HISTCOUNTERS">HISTCOUNTERS</a></li>
+				<li><a href="#C::HISTCOUNT">HISTCOUNT</a></li>
+				<li><a href="#C::HISTMERGE">HISTMERGE</a></li>
+				<li><a href="#C::HISTHUMAN">HISTHUMAN</a></li>
+				<li><a href="#C::HISTPERCENTILELINEAR">HISTPERCENTILELINEAR</a></li>
+				<li><a href="#C::HISTPERCENTILE">HISTPERCENTILE</a></li>
+				<li><a href="#C::HISTMPERCENTILELINEAR">HISTMPERCENTILELINEAR</a></li>
+				<li><a href="#C::HISTMPERCENTILELINEAR">HISTMPERCENTILELINEAR</a></li>
+				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
+				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
+				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
+				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
+				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
+			</ul>
+		</div>
+		<div>
 			<a href="#M::SS">SUMMARY_STATS</a>
 			<ul>
 				<li><a href="#C::SSRESERVE">SSRESERVE</a></li>
@@ -14260,6 +14284,1803 @@ OK
 
 		<p><a href="#top">top</a></p>
 		<hr />
+		<a name="M::HISTOGRAM"></a>
+		<h2>Module HISTOGRAM</h2>
+
+		<h3><b>Description:</b></h3>
+		<blockquote><p>This module provides commands for working with <b>frequency tables and histograms</b> defined by custom numeric bucket boundaries.
+It allows efficient tracking of value distributions, computing percentiles, merging multiple histograms, and measuring similarity between distributions directly inside Redis.</p>
+
+<p><b>How It Works:</b></p>
+
+<p><b>1. Bucket Boundaries Definition</b></p>
+<p>Every command requires a comma-separated list of sorted upper bucket bounds passed as its first argument (e.g. "1,2,3,4" or "14,64").
+An implicit trailing +Inf bucket is always added automatically to capture all values greater than the last specified bound, so <i>N</i> bounds always result in <i>N + 1</i> counters.</p>
+
+<p><b>2. Initializing and Modifying Histograms</b></p>
+<p>You can initialize a histogram, set bucket counters directly, or increment/decrement them by passing raw observations.</p>
+<ul>
+  <li><i>histreserve</i> - initializes an empty histogram key with zeroed counters for the given bucket bounds.</li>
+  <li><i>histsetall</i>  - sets or overwrites all bucket counters at once (requires exactly <i>N + 1</i> integer values).</li>
+  <li><i>histset</i>     - selectively updates specific buckets using pairs of <i>index value</i>.</li>
+  <li><i>histadd</i>     - adds one or more raw numeric values, incrementing their corresponding bucket counters.</li>
+  <li><i>histrem</i>     - removes one or more raw numeric values, decrementing their corresponding bucket counters.</li>
+  <li><i>histmerge</i>   - merges two or more source histograms into a destination key by summing their bucket counters.</li>
+</ul>
+
+<p><b>3. Inspecting Data and Statistics</b></p>
+<p>Read raw counters, total counts, human-readable ASCII charts, or compute percentiles from one or more keys.</p>
+<ul>
+  <li><i>histcount</i>             - returns the total number of recorded observations across all buckets.</li>
+  <li><i>histcounters</i>          - returns an array of the individual counter values for all buckets (including +Inf).</li>
+  <li><i>histhuman</i>             - renders a human-readable ASCII histogram with bucket ranges, counts, percentages, cumulative percentages, and bar chart. Accepts multiple keys to display a combined view on the fly.</li>
+  <li><i>histpercentile</i>        - computes a single percentile using the discrete bucket upper bound.</li>
+  <li><i>histmpercentile</i>       - computes multiple discrete percentiles in a single call.</li>
+  <li><i>histpercentilelinear</i>  - computes a single percentile using linear interpolation within the bucket.</li>
+  <li><i>histmpercentilelinear</i> - computes multiple linearly interpolated percentiles in a single call.</li>
+</ul>
+
+<p><b>4. Comparing Distributions (Similarity Metrics)</b></p>
+<p>Compare a base histogram against one or more target histograms using standard statistical similarity metrics.</p>
+<ul>
+  <li><i>histoverlap</i>  - computes the Overlap (Szymkiewicz-Simpson) coefficient between two histograms.</li>
+  <li><i>histmoverlap</i> - computes Overlap coefficients between a base histogram and multiple targets.</li>
+  <li><i>histjaccard</i>  - computes the Jaccard similarity index between two histograms.</li>
+  <li><i>histmjaccard</i> - computes Jaccard similarity indices between a base histogram and multiple targets.</li>
+  <li><i>histcosine</i>   - computes the Cosine similarity between two histograms.</li>
+  <li><i>histmcosine</i>  - computes Cosine similarities between a base histogram and multiple targets.</li>
+</ul>
+
+<p><b>Tip:</b> Use <i>histhuman</i> with multiple keys to quickly visualize a merged distribution without creating a temporary key via <i>histmerge</i>, and prefer the M* batch commands (<i>histmpercentile</i>, <i>histmcosine</i>, etc.) to reduce network round-trips.</p>
+</blockquote>
+
+		<h3>Example:</h3>
+		<blockquote><pre class="x">127.0.0.1:6379&gt; # hotel reviews with 1 to 5 stars as frequency table
+OK
+127.0.0.1:6379&gt; del a b c d
+(integer) 1
+127.0.0.1:6379&gt; histsetall 1,2,3,4 a 5 4 3 2 1
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]          5    33.33    33.33 ####
+( ...          2 ]          4    26.67    60.00 ###
+( ...          3 ]          3    20.00    80.00 ##
+( ...          4 ]          2    13.33    93.33 #
+( ...        Inf ]          1     6.67   100.00 #
+
+127.0.0.1:6379&gt; histset 1,2,3,4 a 0 10 4 0
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]         10    52.63    52.63 #######
+( ...          2 ]          4    21.05    73.68 ##
+( ...          3 ]          3    15.79    89.47 ##
+( ...          4 ]          2    10.53   100.00 #
+( ...        Inf ]          0     0.00   100.00
+
+127.0.0.1:6379&gt; histadd 1,2,3,4 a 1 1 2 3 4 5
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]         12    48.00    48.00 ######
+( ...          2 ]          5    20.00    68.00 ##
+( ...          3 ]          4    16.00    84.00 ##
+( ...          4 ]          3    12.00    96.00 #
+( ...        Inf ]          1     4.00   100.00 #
+
+127.0.0.1:6379&gt; histrem 1,2,3,4 a 1 1 1 1 1 1
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]          6    31.58    31.58 ####
+( ...          2 ]          5    26.32    57.89 ###
+( ...          3 ]          4    21.05    78.95 ##
+( ...          4 ]          3    15.79    94.74 ##
+( ...        Inf ]          1     5.26   100.00 #
+
+127.0.0.1:6379&gt; histcount 1,2,3,4 a
+19
+127.0.0.1:6379&gt; histcounters 1,2,3,4 a
+6
+5
+4
+3
+1
+127.0.0.1:6379&gt; histpercentile 1,2,3,4 a 50
++2.000000000000000
+127.0.0.1:6379&gt; histpercentilelinear 1,2,3,4 a 50
++1.700000000000000
+127.0.0.1:6379&gt; histmpercentile 1,2,3,4 a 50 90 95
++2.000000000000000
++4.000000000000000
++4.000000000000000
+127.0.0.1:6379&gt; histmpercentilelinear 1,2,3,4 a 50 90 95
++1.700000000000000
++3.700000000000001
++4.000000000000000
+127.0.0.1:6379&gt; histsetall 1,2,3,4 b 0 1 2 3 4
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 b
+( ...          1 ]          0     0.00     0.00
+( ...          2 ]          1    10.00    10.00 #
+( ...          3 ]          2    20.00    30.00 ##
+( ...          4 ]          3    30.00    60.00 ####
+( ...        Inf ]          4    40.00   100.00 #####
+
+127.0.0.1:6379&gt; histsetall 1,2,3,4 c 3 2 1 0 0
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 c
+( ...          1 ]          3    50.00    50.00 #######
+( ...          2 ]          2    33.33    83.33 ####
+( ...          3 ]          1    16.67   100.00 ##
+( ...          4 ]          0     0.00   100.00
+( ...        Inf ]          0     0.00   100.00
+
+127.0.0.1:6379&gt; histmerge 1,2,3,4 d a b c
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 d
+( ...          1 ]          9    25.71    25.71 ###
+( ...          2 ]          8    22.86    48.57 ###
+( ...          3 ]          7    20.00    68.57 ##
+( ...          4 ]          6    17.14    85.71 ##
+( ...        Inf ]          5    14.29   100.00 ##
+
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a b c
+( ...          1 ]          9    25.71    25.71 ###
+( ...          2 ]          8    22.86    48.57 ###
+( ...          3 ]          7    20.00    68.57 ##
+( ...          4 ]          6    17.14    85.71 ##
+( ...        Inf ]          5    14.29   100.00 ##
+
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a c
++1.000000000000000
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a b
++0.700000000000000
+127.0.0.1:6379&gt; histmoverlap 1,2,3,4 a c b
++1.000000000000000
++0.700000000000000
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a d
++0.542857142857143
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a c
++0.315789473684211
+127.0.0.1:6379&gt; histmjaccard 1,2,3,4 a d c
++0.542857142857143
++0.315789473684211
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a b
++0.508924190246076
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a c
++0.916909208098004
+127.0.0.1:6379&gt; histmcosine 1,2,3,4 a b c
++0.508924190246076
++0.916909208098004
+127.0.0.1:6379&gt; del a b c d
+1
+127.0.0.1:6379&gt; # here is histogram example with age distribution in kids center
+OK
+127.0.0.1:6379&gt; histreserve 14,64 a
+1
+127.0.0.1:6379&gt; histadd 14,64 a 5 8 10 15 22 36 71 5 5 8 10 16 25
+OK
+127.0.0.1:6379&gt; histhuman 14,64 a
+( ...         14 ]          7    53.85    53.85 #######
+( ...         64 ]          5    38.46    92.31 #####
+( ...        Inf ]          1     7.69   100.00 #
+</pre></blockquote>
+
+
+		<h3>Commands:</h3>
+		<ul>
+			<li><a href="#C::HISTRESERVE">HISTRESERVE</a></li>
+			<li><a href="#C::HISTSETALL">HISTSETALL</a></li>
+			<li><a href="#C::HISTSET">HISTSET</a></li>
+			<li><a href="#C::HISTADD">HISTADD</a></li>
+			<li><a href="#C::HISTREM">HISTREM</a></li>
+			<li><a href="#C::HISTCOUNTERS">HISTCOUNTERS</a></li>
+			<li><a href="#C::HISTCOUNT">HISTCOUNT</a></li>
+			<li><a href="#C::HISTMERGE">HISTMERGE</a></li>
+			<li><a href="#C::HISTHUMAN">HISTHUMAN</a></li>
+			<li><a href="#C::HISTPERCENTILELINEAR">HISTPERCENTILELINEAR</a></li>
+			<li><a href="#C::HISTPERCENTILE">HISTPERCENTILE</a></li>
+			<li><a href="#C::HISTMPERCENTILELINEAR">HISTMPERCENTILELINEAR</a></li>
+			<li><a href="#C::HISTMPERCENTILELINEAR">HISTMPERCENTILELINEAR</a></li>
+			<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
+			<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
+			<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
+			<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+			<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
+			<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
+		</ul>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+
+		<div class="cmd" id="HISTRESERVE">
+			<a name="C::HISTRESERVE"></a>
+			<h4>HISTRESERVE</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTRESERVE		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>WRITE	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>Y				</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>PIECECOUNT bounds key</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the key holding the fixed-width string</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Create new, empty histogram object *key* with ranges (-Inf..14], (14..64], (64..+Inf)<br />
+If the key exists and is correct size, this does nothing.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTRESERVE</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # here is histogram example with age distribution in kids center
+OK
+127.0.0.1:6379&gt; histreserve 14,64 a
+1
+127.0.0.1:6379&gt; histadd 14,64 a 5 8 10 15 22 36 71 5 5 8 10 16 25
+OK
+127.0.0.1:6379&gt; histhuman 14,64 a
+( ...         14 ]          7    53.85    53.85 #######
+( ...         64 ]          5    38.46    92.31 #####
+( ...        Inf ]          1     7.69   100.00 #
+</pre></blockquote>
+
+
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTSETALL">
+			<a name="C::HISTSETALL"></a>
+			<h4>HISTSETALL</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTSETALL		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>WRITE	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>Y				</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTSETALL bounds key value [value]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>value</td>
+					<td>exact counter values for each bucket, including the implicit trailing +Inf bucket (requires N + 1 values for N bounds)</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Creates or overwrites the histogram object *key* by setting all bucket counters at once.<br />
+The number of provided *value* arguments must match the total number of buckets (including the implicit trailing `+Inf` bucket).
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTSETALL</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # hotel reviews with 1 to 5 stars as frequency table
+OK
+127.0.0.1:6379&gt; del a
+(integer) 1
+127.0.0.1:6379&gt; histsetall 1,2,3,4 a 5 4 3 2 1
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]          5    33.33    33.33 ####
+( ...          2 ]          4    26.67    60.00 ###
+( ...          3 ]          3    20.00    80.00 ##
+( ...          4 ]          2    13.33    93.33 #
+( ...        Inf ]          1     6.67   100.00 #
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTSET">HISTSET</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTSET">
+			<a name="C::HISTSET"></a>
+			<h4>HISTSET</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTSET		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>WRITE	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>Y				</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTSET bounds key index value [index value]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>index</td>
+					<td>zero-based bucket index to update (including the implicit trailing +Inf bucket at index N)</td>
+				</tr>
+				<tr>
+					<td>value</td>
+					<td>exact counter value to set for the specified bucket</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Selectively updates one or more bucket counters in the histogram object *key* using pairs of *index* and *value*.<br />
+All other buckets remain unchanged. If *key* does not exist yet, it is initialized automatically for the given *bounds*.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTSET</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # hotel reviews with 1 to 5 stars as frequency table
+OK
+127.0.0.1:6379&gt; del a
+(integer) 1
+127.0.0.1:6379&gt; histsetall 1,2,3,4 a 5 4 3 2 1
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]          5    33.33    33.33 ####
+( ...          2 ]          4    26.67    60.00 ###
+( ...          3 ]          3    20.00    80.00 ##
+( ...          4 ]          2    13.33    93.33 #
+( ...        Inf ]          1     6.67   100.00 #
+
+127.0.0.1:6379&gt; histset 1,2,3,4 a 0 10 4 0
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]         10    52.63    52.63 #######
+( ...          2 ]          4    21.05    73.68 ##
+( ...          3 ]          3    15.79    89.47 ##
+( ...          4 ]          2    10.53   100.00 #
+( ...        Inf ]          0     0.00   100.00
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTSETALL">HISTSETALL</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTADD">
+			<a name="C::HISTADD"></a>
+			<h4>HISTADD</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTADD		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>WRITE	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>Y				</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTADD bounds key value [value]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>value</td>
+					<td>one or more numeric observations to record into the matching buckets</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Records one or more raw numeric values in the histogram object *key*, incrementing the counter of each matching bucket.<br />
+Values greater than the last specified bound are placed into the implicit trailing `+Inf` bucket.<br />
+If *key* does not exist yet, it is created automatically for the given *bounds*.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTADD</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # here is histogram example with age distribution in kids center
+OK
+127.0.0.1:6379&gt; histadd 14,64 a 5 8 10 15 22 36 71 5 5 8 10 16 25
+OK
+127.0.0.1:6379&gt; histhuman 14,64 a
+( ...         14 ]          7    53.85    53.85 #######
+( ...         64 ]          5    38.46    92.31 #####
+( ...        Inf ]          1     7.69   100.00 #
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTREM">HISTREM</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTREM">
+			<a name="C::HISTREM"></a>
+			<h4>HISTREM</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTREM		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>WRITE	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>Y				</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTREM bounds key value [value]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>value</td>
+					<td>one or more numeric observations to record into the matching buckets</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Removes one or more raw numeric values in the histogram object *key*, decrementing the counter of each matching bucket.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTREM</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # here is histogram example with age distribution in kids center
+OK
+127.0.0.1:6379&gt; histadd 14,64 a 5 8 10 15 22 36 71 5 5 8 10 16 25 81 3
+OK
+127.0.0.1:6379&gt; histrem 14,64 a 71 3
+OK
+127.0.0.1:6379&gt; histhuman 14,64 a
+( ...         14 ]          7    53.85    53.85 #######
+( ...         64 ]          5    38.46    92.31 #####
+( ...        Inf ]          1     7.69   100.00 #
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTADD">HISTADD</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTCOUNTERS">
+			<a name="C::HISTCOUNTERS"></a>
+			<h4>HISTCOUNTERS</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTCOUNTERS		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTCOUNTERS bounds key [key]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>one or more keys holding histogram objects (their counters are summed if multiple keys are provided)</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Returns an array of the individual bucket counter values, including the implicit trailing `+Inf` bucket.<br />
+If multiple *key* arguments are provided, their counters are summed bucket by bucket into a single combined result.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>array</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>array of integer counter values for all buckets (including `+Inf`)</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTCOUNTERS</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # hotel reviews with 1 to 5 stars as frequency table
+OK
+127.0.0.1:6379&gt; del a
+(integer) 1
+127.0.0.1:6379&gt; histsetall 1,2,3,4 a 5 4 3 2 1
+OK
+127.0.0.1:6379&gt; histcounters 1,2,3,4 a
+1) &quot;5&quot;
+2) &quot;4&quot;
+3) &quot;3&quot;
+4) &quot;2&quot;
+5) &quot;1&quot;
+127.0.0.1:6379&gt; histcount 1,2,3,4 a
+(integer) 15
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTCOUNT">HISTCOUNT</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTCOUNT">
+			<a name="C::HISTCOUNT"></a>
+			<h4>HISTCOUNT</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTCOUNT		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTCOUNT bounds key [key]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>one or more keys holding histogram objects (their counts are summed if multiple keys are provided)</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Returns the total number of recorded observations across all buckets, including the implicit trailing `+Inf` bucket.<br />
+If multiple *key* arguments are provided, the total count across all specified histograms is returned.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>integer</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>total count of observations across all buckets</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTCOUNT</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # hotel reviews with 1 to 5 stars as frequency table
+OK
+127.0.0.1:6379&gt; del a
+(integer) 1
+127.0.0.1:6379&gt; histsetall 1,2,3,4 a 5 4 3 2 1
+OK
+127.0.0.1:6379&gt; histcounters 1,2,3,4 a
+1) &quot;5&quot;
+2) &quot;4&quot;
+3) &quot;3&quot;
+4) &quot;2&quot;
+5) &quot;1&quot;
+127.0.0.1:6379&gt; histcount 1,2,3,4 a
+(integer) 15
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTCOUNTERS">HISTCOUNTERS</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTMERGE">
+			<a name="C::HISTMERGE"></a>
+			<h4>HISTMERGE</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTMERGE		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>WRITE	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>Y				</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTMERGE bounds dest key [key]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>dest</td>
+					<td>the destination key where the merged histogram will be stored</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>one or more source keys holding histogram objects to merge</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Merges one or more source histogram objects (*key*) into the destination key (*dest*) by summing their counters bucket by bucket.<br />
+If *dest* already exists, it is overwritten with the merged result.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>OK</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTMERGE</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # hotel reviews with 1 to 5 stars as frequency table
+OK
+127.0.0.1:6379&gt; del a b
+1
+127.0.0.1:6379&gt; histsetall 1,2,3,4 a 5 4 3 2 1
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]          5    33.33    33.33 ####
+( ...          2 ]          4    26.67    60.00 ###
+( ...          3 ]          3    20.00    80.00 ##
+( ...          4 ]          2    13.33    93.33 #
+( ...        Inf ]          1     6.67   100.00 #
+
+127.0.0.1:6379&gt; histsetall 1,2,3,4 b 0 1 2 3 4
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 b
+( ...          1 ]          0     0.00     0.00
+( ...          2 ]          1    10.00    10.00 #
+( ...          3 ]          2    20.00    30.00 ##
+( ...          4 ]          3    30.00    60.00 ####
+( ...        Inf ]          4    40.00   100.00 #####
+
+127.0.0.1:6379&gt; histmerge 1,2,3,4 c a b
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 c
+( ...          1 ]          5    20.00    20.00 ##
+( ...          2 ]          5    20.00    40.00 ##
+( ...          3 ]          5    20.00    60.00 ##
+( ...          4 ]          5    20.00    80.00 ##
+( ...        Inf ]          5    20.00   100.00 ##
+
+127.0.0.1:6379&gt; histmerge 1,2,3,4 c a
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 c
+( ...          1 ]         10    25.00    25.00 ###
+( ...          2 ]          9    22.50    47.50 ###
+( ...          3 ]          8    20.00    67.50 ##
+( ...          4 ]          7    17.50    85.00 ##
+( ...        Inf ]          6    15.00   100.00 ##
+</pre></blockquote>
+
+
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTHUMAN">
+			<a name="C::HISTHUMAN"></a>
+			<h4>HISTHUMAN</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTHUMAN		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTHUMAN bounds key [key]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>one or more keys holding histogram objects (their counters are summed if multiple keys are provided)</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Renders a human-readable ASCII representation of the histogram, showing bucket upper bounds, raw counts, individual percentages, cumulative percentages, and a horizontal bar chart.<br />
+If multiple *key* arguments are provided, their counters are summed on the fly to display a combined view without modifying any keys.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>string</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>formatted multi-line ASCII histogram table</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTHUMAN</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # hotel reviews with 1 to 5 stars as frequency table
+OK
+127.0.0.1:6379&gt; del a
+1
+127.0.0.1:6379&gt; histsetall 1,2,3,4 a 5 4 3 2 1
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]          5    33.33    33.33 ####
+( ...          2 ]          4    26.67    60.00 ###
+( ...          3 ]          3    20.00    80.00 ##
+( ...          4 ]          2    13.33    93.33 #
+( ...        Inf ]          1     6.67   100.00 #
+</pre></blockquote>
+
+
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTPERCENTILELINEAR">
+			<a name="C::HISTPERCENTILELINEAR"></a>
+			<h4>HISTPERCENTILELINEAR</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTPERCENTILELINEAR		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTPERCENTILELINEAR bounds key percentile</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>percentile</td>
+					<td>target percentile value to compute (e.g. 50, 90, 95)</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes a single percentile from the histogram object *key* using linear interpolation within the matching bucket.<br />
+Unlike *HISTPERCENTILE*, which returns the discrete upper bound of the bucket, this command estimates a continuous value assuming uniform distribution inside the bucket.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>double</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>the interpolated percentile value</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTPERCENTILELINEAR</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # hotel reviews with 1 to 5 stars as frequency table
+OK
+127.0.0.1:6379&gt; del a
+1
+127.0.0.1:6379&gt; histsetall 1,2,3,4 a 5 4 3 2 1
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]          5    33.33    33.33 ####
+( ...          2 ]          4    26.67    60.00 ###
+( ...          3 ]          3    20.00    80.00 ##
+( ...          4 ]          2    13.33    93.33 #
+( ...        Inf ]          1     6.67   100.00 #
+127.0.0.1:6379&gt; histpercentilelinear 1,2,3,4 a 50
++1.625000000000000
+127.0.0.1:6379&gt; histpercentile 1,2,3,4 a 50
++2.000000000000000
+127.0.0.1:6379&gt; histmpercentilelinear 1,2,3,4 a 50 90 95
++1.625000000000000
++3.750000000000000
++4.000000000000000
+127.0.0.1:6379&gt; histmpercentile 1,2,3,4 a 50 90 95
++2.000000000000000
++4.000000000000000
++4.000000000000000
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTMPERCENTILELINEAR">HISTMPERCENTILELINEAR</a></li>
+				<li><a href="#C::HISTPERCENTILE">HISTPERCENTILE</a></li>
+				<li><a href="#C::HISTMPERCENTILE">HISTMPERCENTILE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTPERCENTILE">
+			<a name="C::HISTPERCENTILE"></a>
+			<h4>HISTPERCENTILE</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTPERCENTILE		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTPERCENTILE bounds key percentile</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>percentile</td>
+					<td>target percentile value to compute (e.g. 50, 90, 95)</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes a single percentile from the histogram object *key* using discrete upper bound within the matching bucket.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>double</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>the interpolated percentile value</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTPERCENTILE</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # hotel reviews with 1 to 5 stars as frequency table
+OK
+127.0.0.1:6379&gt; del a
+1
+127.0.0.1:6379&gt; histsetall 1,2,3,4 a 5 4 3 2 1
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]          5    33.33    33.33 ####
+( ...          2 ]          4    26.67    60.00 ###
+( ...          3 ]          3    20.00    80.00 ##
+( ...          4 ]          2    13.33    93.33 #
+( ...        Inf ]          1     6.67   100.00 #
+127.0.0.1:6379&gt; histpercentilelinear 1,2,3,4 a 50
++1.625000000000000
+127.0.0.1:6379&gt; histpercentile 1,2,3,4 a 50
++2.000000000000000
+127.0.0.1:6379&gt; histmpercentilelinear 1,2,3,4 a 50 90 95
++1.625000000000000
++3.750000000000000
++4.000000000000000
+127.0.0.1:6379&gt; histmpercentile 1,2,3,4 a 50 90 95
++2.000000000000000
++4.000000000000000
++4.000000000000000
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTPERCENTILELINEAR">HISTPERCENTILELINEAR</a></li>
+				<li><a href="#C::HISTMPERCENTILELINEAR">HISTMPERCENTILELINEAR</a></li>
+				<li><a href="#C::HISTMPERCENTILE">HISTMPERCENTILE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTMPERCENTILELINEAR">
+			<a name="C::HISTMPERCENTILELINEAR"></a>
+			<h4>HISTMPERCENTILELINEAR</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTMPERCENTILELINEAR		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTMPERCENTILELINEAR bounds key percentile [percentile]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>percentile</td>
+					<td>one or more target percentile values to compute (e.g. 50, 90, 95)</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes multiple percentiles from the histogram object *key* in a single call using linear interpolation within each matching bucket.<br />
+Unlike *HISTMPERCENTILE*, which returns the discrete upper bound of each bucket, this command estimates continuous values assuming uniform distribution inside the buckets.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>array</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>array of interpolated percentile values</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTMPERCENTILELINEAR</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # hotel reviews with 1 to 5 stars as frequency table
+OK
+127.0.0.1:6379&gt; del a
+1
+127.0.0.1:6379&gt; histsetall 1,2,3,4 a 5 4 3 2 1
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]          5    33.33    33.33 ####
+( ...          2 ]          4    26.67    60.00 ###
+( ...          3 ]          3    20.00    80.00 ##
+( ...          4 ]          2    13.33    93.33 #
+( ...        Inf ]          1     6.67   100.00 #
+127.0.0.1:6379&gt; histpercentilelinear 1,2,3,4 a 50
++1.625000000000000
+127.0.0.1:6379&gt; histpercentile 1,2,3,4 a 50
++2.000000000000000
+127.0.0.1:6379&gt; histmpercentilelinear 1,2,3,4 a 50 90 95
++1.625000000000000
++3.750000000000000
++4.000000000000000
+127.0.0.1:6379&gt; histmpercentile 1,2,3,4 a 50 90 95
++2.000000000000000
++4.000000000000000
++4.000000000000000
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTPERCENTILELINEAR">HISTPERCENTILELINEAR</a></li>
+				<li><a href="#C::HISTPERCENTILE">HISTPERCENTILE</a></li>
+				<li><a href="#C::HISTMPERCENTILE">HISTMPERCENTILE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTMPERCENTILELINEAR">
+			<a name="C::HISTMPERCENTILELINEAR"></a>
+			<h4>HISTMPERCENTILELINEAR</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTMPERCENTILELINEAR		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTMPERCENTILELINEAR bounds key percentile [percentile]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>percentile</td>
+					<td>one or more target percentile values to compute (e.g. 50, 90, 95)</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes multiple percentiles from the histogram object *key* in a single call using discrete upper bound within each matching bucket.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>array</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>array of interpolated percentile values</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTMPERCENTILELINEAR</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; # hotel reviews with 1 to 5 stars as frequency table
+OK
+127.0.0.1:6379&gt; del a
+1
+127.0.0.1:6379&gt; histsetall 1,2,3,4 a 5 4 3 2 1
+OK
+127.0.0.1:6379&gt; histhuman 1,2,3,4 a
+( ...          1 ]          5    33.33    33.33 ####
+( ...          2 ]          4    26.67    60.00 ###
+( ...          3 ]          3    20.00    80.00 ##
+( ...          4 ]          2    13.33    93.33 #
+( ...        Inf ]          1     6.67   100.00 #
+127.0.0.1:6379&gt; histpercentilelinear 1,2,3,4 a 50
++1.625000000000000
+127.0.0.1:6379&gt; histpercentile 1,2,3,4 a 50
++2.000000000000000
+127.0.0.1:6379&gt; histmpercentilelinear 1,2,3,4 a 50 90 95
++1.625000000000000
++3.750000000000000
++4.000000000000000
+127.0.0.1:6379&gt; histmpercentile 1,2,3,4 a 50 90 95
++2.000000000000000
++4.000000000000000
++4.000000000000000
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTPERCENTILELINEAR">HISTPERCENTILELINEAR</a></li>
+				<li><a href="#C::HISTMPERCENTILELINEAR">HISTMPERCENTILELINEAR</a></li>
+				<li><a href="#C::HISTPERCENTILE">HISTPERCENTILE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTOVERLAP">
+			<a name="C::HISTOVERLAP"></a>
+			<h4>HISTOVERLAP</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTOVERLAP		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>2 * READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTOVERLAP bounds key other</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the base key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>other</td>
+					<td>the target key holding the histogram object to compare against</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes the Overlap (Szymkiewicz-Simpson) coefficient between the histogram objects *key* and *other*.<br />
+The result ranges from `0.0` (no overlap) to `1.0` (one distribution is completely contained within the other).
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>double</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>the Overlap coefficient between 0.0 and 1.0</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTOVERLAP</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; histsetall 1,2,3,4 a 0 1 2 3 4
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 b 0 1 2 3 6
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 c 4 3 2 1 0
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 d 1 2 3 2 1
+OK
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a b
++1.000000000000000
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a c
++0.400000000000000
+127.0.0.1:6379&gt; histmoverlap 1,2,3,4 a b c d
++1.000000000000000
++0.400000000000000
++0.666666666666667
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a b
++0.833333333333333
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a c
++0.250000000000000
+127.0.0.1:6379&gt; histmjaccard 1,2,3,4 a b c d
++0.833333333333333
++0.250000000000000
++0.461538461538462
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a b
++0.981155781039212
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a c
++0.333333333333333
+127.0.0.1:6379&gt; histmcosine 1,2,3,4 a b c d
++0.981155781039212
++0.333333333333333
++0.753937034925052
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
+				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
+				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
+				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTMOVERLAP">
+			<a name="C::HISTMOVERLAP"></a>
+			<h4>HISTMOVERLAP</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTMOVERLAP		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>N * READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTMOVERLAP bounds key other [other]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the base key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>other</td>
+					<td>one or more target keys holding histogram objects to compare against</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes the Overlap (Szymkiewicz-Simpson) coefficient between the base histogram object *key* and one or more target histograms (*other*) in a single call.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>array</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>array of Overlap coefficients between 0.0 and 1.0</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTMOVERLAP</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; histsetall 1,2,3,4 a 0 1 2 3 4
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 b 0 1 2 3 6
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 c 4 3 2 1 0
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 d 1 2 3 2 1
+OK
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a b
++1.000000000000000
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a c
++0.400000000000000
+127.0.0.1:6379&gt; histmoverlap 1,2,3,4 a b c d
++1.000000000000000
++0.400000000000000
++0.666666666666667
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a b
++0.833333333333333
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a c
++0.250000000000000
+127.0.0.1:6379&gt; histmjaccard 1,2,3,4 a b c d
++0.833333333333333
++0.250000000000000
++0.461538461538462
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a b
++0.981155781039212
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a c
++0.333333333333333
+127.0.0.1:6379&gt; histmcosine 1,2,3,4 a b c d
++0.981155781039212
++0.333333333333333
++0.753937034925052
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
+				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
+				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
+				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTJACCARD">
+			<a name="C::HISTJACCARD"></a>
+			<h4>HISTJACCARD</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTJACCARD		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>2 * READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTJACCARD bounds key other</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the base key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>other</td>
+					<td>the target key holding the histogram object to compare against</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes the generalized Jaccard similarity index between the histogram objects *key* and *other*.<br />
+The result ranges from `0.0` (completely disjoint distributions) to `1.0` (identical distributions).
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>double</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>the Jaccard similarity index between 0.0 and 1.0</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTJACCARD</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; histsetall 1,2,3,4 a 0 1 2 3 4
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 b 0 1 2 3 6
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 c 4 3 2 1 0
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 d 1 2 3 2 1
+OK
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a b
++1.000000000000000
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a c
++0.400000000000000
+127.0.0.1:6379&gt; histmoverlap 1,2,3,4 a b c d
++1.000000000000000
++0.400000000000000
++0.666666666666667
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a b
++0.833333333333333
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a c
++0.250000000000000
+127.0.0.1:6379&gt; histmjaccard 1,2,3,4 a b c d
++0.833333333333333
++0.250000000000000
++0.461538461538462
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a b
++0.981155781039212
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a c
++0.333333333333333
+127.0.0.1:6379&gt; histmcosine 1,2,3,4 a b c d
++0.981155781039212
++0.333333333333333
++0.753937034925052
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
+				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
+				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
+				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTMJACCARD">
+			<a name="C::HISTMJACCARD"></a>
+			<h4>HISTMJACCARD</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTMJACCARD		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>N * READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTMJACCARD bounds key other [other]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the base key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>other</td>
+					<td>one or more target keys holding histogram objects to compare against</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes the generalized Jaccard similarity index between the base histogram object *key* and one or more target histograms (*other*) in a single call.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>array</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>array of Jaccard similarity indices between 0.0 and 1.0</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTMJACCARD</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; histsetall 1,2,3,4 a 0 1 2 3 4
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 b 0 1 2 3 6
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 c 4 3 2 1 0
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 d 1 2 3 2 1
+OK
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a b
++1.000000000000000
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a c
++0.400000000000000
+127.0.0.1:6379&gt; histmoverlap 1,2,3,4 a b c d
++1.000000000000000
++0.400000000000000
++0.666666666666667
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a b
++0.833333333333333
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a c
++0.250000000000000
+127.0.0.1:6379&gt; histmjaccard 1,2,3,4 a b c d
++0.833333333333333
++0.250000000000000
++0.461538461538462
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a b
++0.981155781039212
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a c
++0.333333333333333
+127.0.0.1:6379&gt; histmcosine 1,2,3,4 a b c d
++0.981155781039212
++0.333333333333333
++0.753937034925052
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
+				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
+				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
+				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
+				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTCOSINE">
+			<a name="C::HISTCOSINE"></a>
+			<h4>HISTCOSINE</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTCOSINE		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>2 * READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTCOSINE bounds key other</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the base key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>other</td>
+					<td>the target key holding the histogram object to compare against</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes the Cosine similarity between the histogram objects *key* and *other*, treating their bucket counters as vectors.<br />
+The result ranges from `0.0` (orthogonal distributions) to `1.0` (proportional distributions with the same shape).
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>double</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>the Cosine similarity between 0.0 and 1.0</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTCOSINE</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; histsetall 1,2,3,4 a 0 1 2 3 4
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 b 0 1 2 3 6
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 c 4 3 2 1 0
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 d 1 2 3 2 1
+OK
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a b
++1.000000000000000
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a c
++0.400000000000000
+127.0.0.1:6379&gt; histmoverlap 1,2,3,4 a b c d
++1.000000000000000
++0.400000000000000
++0.666666666666667
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a b
++0.833333333333333
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a c
++0.250000000000000
+127.0.0.1:6379&gt; histmjaccard 1,2,3,4 a b c d
++0.833333333333333
++0.250000000000000
++0.461538461538462
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a b
++0.981155781039212
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a c
++0.333333333333333
+127.0.0.1:6379&gt; histmcosine 1,2,3,4 a b c d
++0.981155781039212
++0.333333333333333
++0.753937034925052
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
+				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
+				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
+				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTMCOSINE">HISTMCOSINE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
+		<div class="cmd" id="HISTMCOSINE">
+			<a name="C::HISTMCOSINE"></a>
+			<h4>HISTMCOSINE</h4>
+			<table border="1" class="x">
+				<tr><td>Command			</td><td>HISTMCOSINE		</td></tr>
+				<tr><td>Available since		</td><td>1.4.2	</td></tr>
+				<tr><td>Data lookup complexity	</td><td>N * READ	</td></tr>
+				<tr><td>Redis compatible	</td><td>	N		</td></tr>
+				<tr><td>Mutable			</td><td>		N		</td></tr>
+				<tr><td>Module			</td><td>HISTOGRAM	</td></tr>
+			</table>
+
+			<h4>Usage:</h4>
+			<blockquote>HISTMCOSINE bounds key other [other]...</blockquote>
+
+			<h4>Parameters:</h4>
+			<blockquote>
+			<table border="1" class="x">
+				<tr>
+					<td>bounds</td>
+					<td>comma-separated list of sorted upper bucket bounds (e.g. &quot;1,2,3,4&quot; or &quot;14,64&quot;).</td>
+				</tr>
+				<tr>
+					<td>key</td>
+					<td>the base key holding the histogram object</td>
+				</tr>
+				<tr>
+					<td>other</td>
+					<td>one or more target keys holding histogram objects to compare against</td>
+				</tr>
+			</table>
+			</blockquote>
+
+			<h4>Description:</h4>
+			<blockquote>Computes the Cosine similarity between the base histogram object *key* and one or more target histograms (*other*) in a single call.
+</blockquote>
+
+			<h4>Return type:</h4>
+			<blockquote>array</blockquote>
+
+			<h4>Return value:</h4>
+			<blockquote>array of Cosine similarities between 0.0 and 1.0</blockquote>
+
+			<h4>Aliases:</h4>
+			<ul>
+				<li>HISTMCOSINE</li>
+			</ul>
+
+			<h4>Example:</h4>
+			<blockquote><pre class="x">127.0.0.1:6379&gt; histsetall 1,2,3,4 a 0 1 2 3 4
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 b 0 1 2 3 6
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 c 4 3 2 1 0
+OK
+127.0.0.1:6379&gt; histsetall 1,2,3,4 d 1 2 3 2 1
+OK
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a b
++1.000000000000000
+127.0.0.1:6379&gt; histoverlap 1,2,3,4 a c
++0.400000000000000
+127.0.0.1:6379&gt; histmoverlap 1,2,3,4 a b c d
++1.000000000000000
++0.400000000000000
++0.666666666666667
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a b
++0.833333333333333
+127.0.0.1:6379&gt; histjaccard 1,2,3,4 a c
++0.250000000000000
+127.0.0.1:6379&gt; histmjaccard 1,2,3,4 a b c d
++0.833333333333333
++0.250000000000000
++0.461538461538462
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a b
++0.981155781039212
+127.0.0.1:6379&gt; histcosine 1,2,3,4 a c
++0.333333333333333
+127.0.0.1:6379&gt; histmcosine 1,2,3,4 a b c d
++0.981155781039212
++0.333333333333333
++0.753937034925052
+</pre></blockquote>
+
+
+			<h4>See Also:</h4>
+			<ul>
+				<li><a href="#C::HISTOVERLAP">HISTOVERLAP</a></li>
+				<li><a href="#C::HISTMOVERLAP">HISTMOVERLAP</a></li>
+				<li><a href="#C::HISTJACCARD">HISTJACCARD</a></li>
+				<li><a href="#C::HISTMJACCARD">HISTMJACCARD</a></li>
+				<li><a href="#C::HISTCOSINE">HISTCOSINE</a></li>
+			</ul>
+		</div>
+
+		<p><a href="#top">top</a></p>
+		<hr />
 		<a name="M::SS"></a>
 		<h2>Module SUMMARY_STATS</h2>
 
@@ -15602,11 +17423,11 @@ OK
 1) &quot;0&quot;
 2) &quot;1&quot;
 127.0.0.1:6379&gt; compare a c
-&quot;0&quot;
+(integer) 0
 127.0.0.1:6379&gt; compare a b
-&quot;-1&quot;
+(integer) -1
 127.0.0.1:6379&gt; compare b a
-&quot;+1&quot;
+(integer) 1
 127.0.0.1:6379&gt; mcompare a b c
 1) &quot;-1&quot;
 2) &quot;0&quot;
@@ -15781,7 +17602,7 @@ OK
 </blockquote>
 
 			<h4>Return type:</h4>
-			<blockquote>bool</blockquote>
+			<blockquote>int</blockquote>
 
 			<h4>Return value:</h4>
 			<blockquote>-1 if A is smaller than B, +1 if A is greater than B, 0 otherwise</blockquote>
@@ -15800,11 +17621,11 @@ OK
 127.0.0.1:6379&gt; set c hello
 OK
 127.0.0.1:6379&gt; compare a c
-&quot;0&quot;
+(integer) 0
 127.0.0.1:6379&gt; compare a b
-&quot;-1&quot;
+(integer) -1
 127.0.0.1:6379&gt; compare b a
-&quot;+1&quot;
+(integer) 1
 127.0.0.1:6379&gt; mcompare a b c
 1) &quot;-1&quot;
 2) &quot;0&quot;
@@ -15870,11 +17691,11 @@ OK
 127.0.0.1:6379&gt; set c hello
 OK
 127.0.0.1:6379&gt; compare a c
-&quot;0&quot;
+(integer) 0
 127.0.0.1:6379&gt; compare a b
-&quot;-1&quot;
+(integer) -1
 127.0.0.1:6379&gt; compare b a
-&quot;+1&quot;
+(integer) 1
 127.0.0.1:6379&gt; mcompare a b c
 1) &quot;-1&quot;
 2) &quot;0&quot;

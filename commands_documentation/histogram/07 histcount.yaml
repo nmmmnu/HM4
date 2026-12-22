@@ -1,0 +1,42 @@
+- id:          HISTCOUNT
+  name:        HISTCOUNT
+  aliases:
+    items:
+    - HISTCOUNT
+  usage:       HISTCOUNT bounds key [key]...
+  params:
+    items:
+    - k: bounds
+      v: comma-separated list of sorted upper bucket bounds (e.g. "1,2,3,4" or "14,64").
+    - k: key
+      v: one or more keys holding histogram objects (their counts are summed if multiple keys are provided)
+
+  description: |
+    Returns the total number of recorded observations across all buckets, including the implicit trailing `+Inf` bucket.<br />
+    If multiple *key* arguments are provided, the total count across all specified histograms is returned.
+
+  return_type: integer
+  return:      total count of observations across all buckets
+  version:     1.4.2
+  complexity:  READ
+  mutable:     false
+  compatible:  false
+  example:     |
+    127.0.0.1:6379> # hotel reviews with 1 to 5 stars as frequency table
+    OK
+    127.0.0.1:6379> del a
+    (integer) 1
+    127.0.0.1:6379> histsetall 1,2,3,4 a 5 4 3 2 1
+    OK
+    127.0.0.1:6379> histcounters 1,2,3,4 a
+    1) "5"
+    2) "4"
+    3) "3"
+    4) "2"
+    5) "1"
+    127.0.0.1:6379> histcount 1,2,3,4 a
+    (integer) 15
+
+  see_also:
+    items:
+    - HISTCOUNTERS

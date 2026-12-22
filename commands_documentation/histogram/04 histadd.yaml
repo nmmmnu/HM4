@@ -1,0 +1,40 @@
+- id:          HISTADD
+  name:        HISTADD
+  aliases:
+    items:
+    - HISTADD
+  usage:       HISTADD bounds key value [value]...
+  params:
+    items:
+    - k: bounds
+      v: comma-separated list of sorted upper bucket bounds (e.g. "1,2,3,4" or "14,64").
+    - k: key
+      v: the key holding the histogram object
+    - k: value
+      v: one or more numeric observations to record into the matching buckets
+
+  description: |
+    Records one or more raw numeric values in the histogram object *key*, incrementing the counter of each matching bucket.<br />
+    Values greater than the last specified bound are placed into the implicit trailing `+Inf` bucket.<br />
+    If *key* does not exist yet, it is created automatically for the given *bounds*.
+
+  return_type: OK
+  return:      OK
+  version:     1.4.2
+  complexity:  WRITE
+  mutable:     true
+  compatible:  false
+  example:     |
+    127.0.0.1:6379> # here is histogram example with age distribution in kids center
+    OK
+    127.0.0.1:6379> histadd 14,64 a 5 8 10 15 22 36 71 5 5 8 10 16 25
+    OK
+    127.0.0.1:6379> histhuman 14,64 a
+    ( ...         14 ]          7    53.85    53.85 #######
+    ( ...         64 ]          5    38.46    92.31 #####
+    ( ...        Inf ]          1     7.69   100.00 #
+
+  see_also:
+    items:
+      - HISTREM
+

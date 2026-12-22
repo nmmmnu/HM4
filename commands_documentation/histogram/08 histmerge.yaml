@@ -1,0 +1,67 @@
+- id:          HISTMERGE
+  name:        HISTMERGE
+  aliases:
+    items:
+    - HISTMERGE
+  usage:       HISTMERGE bounds dest key [key]...
+  params:
+    items:
+    - k: bounds
+      v: comma-separated list of sorted upper bucket bounds (e.g. "1,2,3,4" or "14,64").
+    - k: dest
+      v: the destination key where the merged histogram will be stored
+    - k: key
+      v: one or more source keys holding histogram objects to merge
+
+  description: |
+    Merges one or more source histogram objects (*key*) into the destination key (*dest*) by summing their counters bucket by bucket.<br />
+    If *dest* already exists, it is overwritten with the merged result.
+
+  return_type: OK
+  return:      OK
+  version:     1.4.2
+  complexity:  WRITE
+  mutable:     true
+  compatible:  false
+  example:     |
+    127.0.0.1:6379> # hotel reviews with 1 to 5 stars as frequency table
+    OK
+    127.0.0.1:6379> del a b
+    1
+    127.0.0.1:6379> histsetall 1,2,3,4 a 5 4 3 2 1
+    OK
+    127.0.0.1:6379> histhuman 1,2,3,4 a
+    ( ...          1 ]          5    33.33    33.33 ####
+    ( ...          2 ]          4    26.67    60.00 ###
+    ( ...          3 ]          3    20.00    80.00 ##
+    ( ...          4 ]          2    13.33    93.33 #
+    ( ...        Inf ]          1     6.67   100.00 #
+
+    127.0.0.1:6379> histsetall 1,2,3,4 b 0 1 2 3 4
+    OK
+    127.0.0.1:6379> histhuman 1,2,3,4 b
+    ( ...          1 ]          0     0.00     0.00
+    ( ...          2 ]          1    10.00    10.00 #
+    ( ...          3 ]          2    20.00    30.00 ##
+    ( ...          4 ]          3    30.00    60.00 ####
+    ( ...        Inf ]          4    40.00   100.00 #####
+
+    127.0.0.1:6379> histmerge 1,2,3,4 c a b
+    OK
+    127.0.0.1:6379> histhuman 1,2,3,4 c
+    ( ...          1 ]          5    20.00    20.00 ##
+    ( ...          2 ]          5    20.00    40.00 ##
+    ( ...          3 ]          5    20.00    60.00 ##
+    ( ...          4 ]          5    20.00    80.00 ##
+    ( ...        Inf ]          5    20.00   100.00 ##
+
+    127.0.0.1:6379> histmerge 1,2,3,4 c a
+    OK
+    127.0.0.1:6379> histhuman 1,2,3,4 c
+    ( ...          1 ]         10    25.00    25.00 ###
+    ( ...          2 ]          9    22.50    47.50 ###
+    ( ...          3 ]          8    20.00    67.50 ##
+    ( ...          4 ]          7    17.50    85.00 ##
+    ( ...        Inf ]          6    15.00   100.00 ##
+
+

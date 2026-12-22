@@ -199,6 +199,23 @@ namespace net::worker::commands::Histogram{
 			COSINE
 		};
 
+		template<Similarity OP, typename T>
+		double jaccard(HistogramLite &hist, const T *A, const T *B){
+			if constexpr(OP == Similarity::OVERLAP){
+				return hist.overlap(A, B);
+			}
+
+			if constexpr(OP == Similarity::JACCARD){
+				return hist.jaccard(A, B);
+			}
+
+			if constexpr(OP == Similarity::COSINE){
+				return hist.cosine(A, B);
+			}
+
+			return 0.0;
+		}
+
 		// HISTJACCARD 1,2,3,4,5,6 key1 key2
 		template<Similarity OP, typename Protocol, typename MemoryManager, typename DBAdapter>
 		void HISTJACCARD_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result){
@@ -226,38 +243,11 @@ namespace net::worker::commands::Histogram{
 			if (!bucketsA || !bucketsB)
 				return result.set("0.0");
 
-			if constexpr(OP == Similarity::OVERLAP){
-				// overlap
+			auto const pp = jaccard<OP>(hist, bucketsA, bucketsB);
 
-				auto const pp = hist.overlap(bucketsA, bucketsB);
+			to_string_buffer_t buffer;
 
-				to_string_buffer_t buffer;
-
-				return result.set(formatDouble(pp, buffer));
-			}
-
-			if constexpr(OP == Similarity::JACCARD){
-				// jaccard
-
-				auto const pp = hist.jaccard(bucketsA, bucketsB);
-
-				to_string_buffer_t buffer;
-
-				return result.set(formatDouble(pp, buffer));
-			}
-
-			if constexpr(OP == Similarity::COSINE){
-				// jaccard
-
-				auto const pp = hist.cosine(bucketsA, bucketsB);
-
-				to_string_buffer_t buffer;
-
-				return result.set(formatDouble(pp, buffer));
-			}
-
-			// should be unreacheble
-			return result.set_error(ResultErrorMessages::INTERNAL_ERROR);
+			return result.set(formatDouble(pp, buffer));
 		}
 
 		// HISTMJACCARD 1,2,3,4,5,6 key1 key2...
@@ -303,41 +293,11 @@ namespace net::worker::commands::Histogram{
 					continue;
 				}
 
-				if constexpr(OP == Similarity::OVERLAP){
-					// overlap
+				auto const pp = jaccard<OP>(hist, bucketsA, bucketsB);
 
-					auto const pp = hist.overlap(bucketsA, bucketsB);
+				bcontainer.push_back();
 
-					bcontainer.push_back();
-					container.push_back(formatDouble(pp, bcontainer.back()));
-
-					continue;
-				}
-
-				if constexpr(OP == Similarity::JACCARD){
-					// jaccard
-
-					auto const pp = hist.jaccard(bucketsA, bucketsB);
-
-					bcontainer.push_back();
-					container.push_back(formatDouble(pp, bcontainer.back()));
-
-					continue;
-				}
-
-				if constexpr(OP == Similarity::COSINE){
-					// jaccard
-
-					auto const pp = hist.cosine(bucketsA, bucketsB);
-
-					bcontainer.push_back();
-					container.push_back(formatDouble(pp, bcontainer.back()));
-
-					continue;
-				}
-
-				// should be unreacheble
-				return result.set_error(ResultErrorMessages::INTERNAL_ERROR);
+				container.push_back(formatDouble(pp, bcontainer.back()));
 			}
 
 			return result.set_container(container);
@@ -1173,18 +1133,25 @@ namespace net::worker::commands::Histogram{
 		static void load(RegisterPack &pack){
 			return registerCommands<Protocol, MemoryManager, DBAdapter, RegisterPack,
 				HISTRESERVE		,
-				HISTCOUNTERS		,
-				HISTCOUNT		,
+
+				HISTSETALL		,
+				HISTSET			,
+
 				HISTADD			,
 				HISTREM			,
-				HISTSET			,
-				HISTSETALL		,
+
+				HISTCOUNTERS		,
+				HISTCOUNT		,
+
 				HISTMERGE		,
+
 				HISTHUMAN		,
+
 				HISTPERCENTILELINEAR	,
 				HISTPERCENTILE		,
 				HISTMPERCENTILELINEAR	,
 				HISTMPERCENTILE		,
+
 				HISTOVERLAP		,
 				HISTMOVERLAP		,
 				HISTJACCARD		,
