@@ -56,12 +56,12 @@ namespace my_histogram{
 
 	template<typename Child>
 	struct HistogramBase{
-		using Range	=  int64_t; // type of the values
-		using Counter	= uint64_t; // type of the counter
+		using value_type =  int64_t; // type of the values
+		using count_type = uint64_t; // type of the counter
 
 		constexpr static size_t MAX_BUCKETS = 0xFF;
 
-		using CounterVector = StaticVector<const Counter *, MAX_BUCKETS>;
+		using CounterVector = StaticVector<const count_type *, MAX_BUCKETS>;
 
 		constexpr static char DELIMITER = ',';
 
@@ -82,11 +82,11 @@ namespace my_histogram{
 
 		[[nodiscard]]
 		constexpr static size_t bytes(size_t size){
-			return size * sizeof(Counter);
+			return size * sizeof(count_type);
 		}
 
 		[[nodiscard]]
-		constexpr auto getCount(const Counter *buckets) const{
+		constexpr auto getCount(const count_type *buckets) const{
 			size_t sum = 0;
 
 			for(size_t i = 0; i < size(); ++i)
@@ -96,40 +96,40 @@ namespace my_histogram{
 		}
 
 	public:
-		constexpr void setBucket(Counter *buckets, size_t index, Counter value) const{
+		constexpr void setBucket(count_type *buckets, size_t index, count_type value) const{
 			buckets[index] = htobe(value);
 		}
 
 	public:
-		constexpr auto operator()(const Counter *buckets, size_t index) const{
+		constexpr auto operator()(const count_type *buckets, size_t index) const{
 			return betoh(buckets[index]);
 		}
 
 	public:
-		constexpr void clear(Counter *buckets) const{
+		constexpr void clear(count_type *buckets) const{
 			for(size_t i = 0; i < size(); ++i)
 				buckets[i] = 0; // same as BE
 		}
 
 	public:
-		constexpr void mergeCopy(Counter *buckets, const Counter *src) const{
+		constexpr void mergeCopy(count_type *buckets, const count_type *src) const{
 			for(size_t i = 0; i < size(); ++i)
 				buckets[i] = src[i]; // BE OK
 		}
 
-		constexpr void mergeAppend(Counter *buckets, const Counter *src) const{
+		constexpr void mergeAppend(count_type *buckets, const count_type *src) const{
 			for(size_t i = 0; i < size(); ++i)
 				buckets[i] = impl_::incrBE(buckets[i], src[i]);
 		}
 
 		template<typename IT>
-		constexpr void mergeAppend(Counter *buckets, IT first, IT last) const{
+		constexpr void mergeAppend(count_type *buckets, IT first, IT last) const{
 			for(auto it = first; it != last; ++it)
 				mergeAppend(buckets, *it);
 		}
 
 		template<typename IT>
-		constexpr void merge(Counter *buckets, IT first, IT last) const{
+		constexpr void merge(count_type *buckets, IT first, IT last) const{
 			if (first == last)
 				return clear(buckets);
 
@@ -139,13 +139,13 @@ namespace my_histogram{
 		}
 
 	public:
-		double jaccard(const Counter *A, const Counter *B) const{
+		double jaccard(const count_type *A, const count_type *B) const{
 			// sum(min(a, b))
 			// --------------
 			// sum(max(a, b))
 
-			Counter intersect = 0;
-			Counter unionn    = 0;
+			count_type intersect = 0;
+			count_type unionn    = 0;
 
 			for (size_t i = 0; i < size(); ++i){
 				auto const a = betoh(A[i]);
@@ -163,7 +163,7 @@ namespace my_histogram{
 			return std::clamp(J, 0.00, 1.00);
 		}
 
-		double dice(const Counter *A, const Counter *B) const{
+		double dice(const count_type *A, const count_type *B) const{
 			// sum(min(a, b))
 			// --------------
 			// sum(a) + sum(b)
@@ -174,13 +174,13 @@ namespace my_histogram{
 		}
 
 		#if 0
-		double dice(const Counter *A, const Counter *B) const{
+		double dice(const count_type *A, const count_type *B) const{
 			// sum(min(a, b))
 			// --------------
 			// sum(a) + sum(b)
 
-			Counter intersect = 0;
-			Counter sum       = 0;
+			count_type intersect = 0;
+			count_type sum       = 0;
 
 			for (size_t i = 0; i < size(); ++i){
 				auto const a = betoh(A[i]);
@@ -199,14 +199,14 @@ namespace my_histogram{
 		}
 		#endif
 
-		double overlap(const Counter *A, const Counter *B) const{
+		double overlap(const count_type *A, const count_type *B) const{
 			// sum(min(a, b))
 			// -------------------
 			// min(sum(a), sum(b))
 
-			Counter sumA      = 0;
-			Counter sumB      = 0;
-			Counter intersect = 0;
+			count_type sumA      = 0;
+			count_type sumB      = 0;
+			count_type intersect = 0;
 
 			for (size_t i = 0; i < size(); ++i){
 				auto const a = betoh(A[i]);
@@ -227,7 +227,7 @@ namespace my_histogram{
 			return std::clamp(O, 0.00, 1.00);
 		}
 
-		double cosine(const Counter *A, const Counter *B) const{
+		double cosine(const count_type *A, const count_type *B) const{
 			// sum(a * b)
 			// ----------------------------
 			// sqrt(sum(a^2)) * sqrt(sum(b^2))
@@ -297,9 +297,9 @@ namespace my_histogram{
 	struct Histogram : HistogramBase<Histogram>{
 		using Base = HistogramBase<Histogram>;
 
-		constexpr static size_t BufferSize = sizeof(Counter) * MAX_BUCKETS;
+		constexpr static size_t BufferSize = sizeof(count_type) * MAX_BUCKETS;
 
-		using SchemaVector  = StaticVector<Range, MAX_BUCKETS>;
+		using SchemaVector  = StaticVector<value_type, MAX_BUCKETS>;
 
 		Histogram(std::string_view schema) : schema_(parseSchema__(schema)){}
 
@@ -315,7 +315,7 @@ namespace my_histogram{
 		using Base::operator();
 
 		template<bool B = true>
-		void operator()(Counter *buckets, Range item, std::bool_constant<B>) const{
+		void operator()(count_type *buckets, value_type item, std::bool_constant<B>) const{
 			auto const index = findBucketIndex_(item);
 
 			if constexpr(B){
@@ -326,13 +326,13 @@ namespace my_histogram{
 		}
 
 		[[nodiscard]]
-		auto get(const Counter *buckets, size_t barMaxWidth, bool utf8 = false) const{
+		auto get(const count_type *buckets, size_t barMaxWidth, bool utf8 = false) const{
 			(void) utf8;
 
 			struct Row{
 				size_t			id		;
-				Range			label		;
-				Counter			value		;
+				value_type			label		;
+				count_type			value		;
 				double			pct		;
 				double			pctCumulative	;
 				size_t			bars		;
@@ -399,28 +399,31 @@ namespace my_histogram{
 
 		template<bool Interpolate>
 		[[nodiscard]]
-		double getPercentile(const Counter *buckets, double const percentile) const{
+		double getPercentile(const count_type *buckets, double const percentile) const{
 			auto const total = getCount(buckets);
 
 			if (total == 0 || size() == 0)
 				return 0.0;
 
-			if (percentile <= 0)
-				return static_cast<double>(schema_[0]);
+			assert(percentile >= 0.0 && percentile <= 1.0);
 
-			auto const targetCount = static_cast<double>(total) * (percentile / 100.0);
+			auto const targetCount = static_cast<double>(total) * percentile;
 
-			double cumulative = 0;
+			double cumulative = 0.0;
 
 			for (size_t i = 0; i < size(); ++i){
 				auto const val = static_cast<double>(betoh(buckets[i]));
 
-				if constexpr(Interpolate){
-					if (cumulative + val >= targetCount){
-						// check for overflow bucket:
-						if (i == size() - 1)
-							return i > 0 ? static_cast<double>(schema_[i - 1]) : 0.0;
+				// fix when percentile == 0.0, also speed up
+				if (val == 0.0)
+					continue;
 
+				if (cumulative + val >= targetCount){
+					// check for overflow bucket:
+					if (i == size() - 1)
+						return i > 0 ? static_cast<double>(schema_[i - 1]) : 0.0;
+
+					if constexpr(Interpolate){
 						auto const upper =         static_cast<double>(schema_[i    ]);
 						auto const lower = i > 0 ? static_cast<double>(schema_[i - 1]) : 0.0;
 
@@ -431,12 +434,7 @@ namespace my_histogram{
 						auto const fraction     = rankInBucket / val;
 
 						return lower + fraction * (upper - lower);
-					}
-				}else{
-					if (cumulative + val >= targetCount){
-						if (i == size() - 1)
-							return (i > 0) ? static_cast<double>(schema_[i - 1]) : 0.0;
-
+					}else{
 						return static_cast<double>(schema_[i]);
 					}
 				}
@@ -448,7 +446,7 @@ namespace my_histogram{
 		}
 
 	public:
-		void print(const Counter *buckets) const{
+		void print(const count_type *buckets) const{
 			for(size_t i = 0; i < size(); ++i){
 				if (i == size() - 1)
 					printf("%3zu %8s %8" PRIu64 "\n",		i, "inf",	betoh(buckets[i]));
@@ -459,7 +457,7 @@ namespace my_histogram{
 
 	private:
 		[[nodiscard]]
-		constexpr size_t findBucketIndex_(Range item) const{
+		constexpr size_t findBucketIndex_(value_type item) const{
 			auto it = std::lower_bound(std::begin(schema_), std::end(schema_), item);
 
 			return static_cast<size_t>(std::distance(std::begin(schema_), it));
@@ -471,10 +469,10 @@ namespace my_histogram{
 
 			StringTokenizer tokenizer{ schema, DELIMITER };
 
-			auto prev = std::numeric_limits<Range>::min();
+			auto prev = std::numeric_limits<value_type>::min();
 
 			for(std::string_view token : tokenizer){
-				auto const rng = from_string<Range>(token);
+				auto const rng = from_string<value_type>(token);
 
 				if (rng <= prev){
 					ranges.clear();
@@ -498,7 +496,7 @@ namespace my_histogram{
 
 			// overflow bucket
 			ranges.push_back(
-				std::numeric_limits<Range>::max()
+				std::numeric_limits<value_type>::max()
 			);
 
 			return ranges;

@@ -2,6 +2,8 @@
 #include "pair_vfactory.h"
 #include "myhistogram.h"
 
+#include "boxplot.h"
+
 #include <algorithm>	// count
 #include <numeric>	// sum
 
@@ -38,24 +40,73 @@ namespace net::worker::commands::Histogram{
 		}
 
 		template<typename DBAdapter>
-		const Histogram::Counter *getHistogramPtr(DBAdapter &db, std::string_view key, size_t bytes){
+		const Histogram::count_type *getHistogramPtr(DBAdapter &db, std::string_view key, size_t bytes){
 			if (const auto *pair = hm4::getPairPtrWithSize(*db, key, bytes); pair)
-				return hm4::getValAs<const Histogram::Counter>(pair);
+				return hm4::getValAs<const Histogram::count_type>(pair);
 			else
 				return nullptr;
 		}
 
 		template<typename DBAdapter>
-		Histogram::Counter *getHistogramMutPtr(DBAdapter &db, std::string_view key, size_t bytes){
+		Histogram::count_type *getHistogramMutPtr(DBAdapter &db, std::string_view key, size_t bytes){
 			if (auto *pair = hm4::getPairPtrWithSize(*db, key, bytes); pair)
-				return hm4::getValAs<Histogram::Counter>(pair);
+				return hm4::getValAs<Histogram::count_type>(pair);
 			else
 				return nullptr;
 		}
 
 
 
-		// HISTADD 1,2,3,4,5,6 key item
+		template<typename DBAdapter, typename Hist>
+		const Histogram::count_type *mergeHistogram(DBAdapter &db, Hist const &hist,
+							ParamContainer::const_iterator begin, ParamContainer::const_iterator end,
+								OutputBlob &blob){
+			const
+			Histogram::count_type *single	= nullptr;
+			Histogram::count_type *buckets	= nullptr;
+
+			for(auto it = begin; it != end; ++it){
+				auto const key = *it;
+
+				const auto *src = getHistogramPtr(db, key, hist.bytes());
+
+				if (!src)
+					continue;
+
+				if (buckets){
+					hist.mergeAppend(buckets, src);
+					continue;
+				}
+
+				if (!single){
+					// first item
+					single = src;
+				}else{
+					// second item
+					buckets = blob.allocateBytes<Histogram::count_type>(Histogram::BufferSize);
+
+					hist.mergeCopy(buckets, single);
+					hist.mergeAppend(buckets, src);
+				}
+			}
+
+			if (buckets)
+				return buckets;
+
+			if (single)
+				return single;
+
+			// empty range
+			buckets = blob.allocateBytes<Histogram::count_type>(Histogram::BufferSize);
+
+			hist.clear(buckets);
+
+			return buckets;
+		}
+
+
+
+		// HISTADD 1,2,3,4,5,6 key item item
 		template<bool B, typename Protocol, typename MemoryManager, typename DBAdapter>
 		void HISTMUT_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
 
@@ -73,10 +124,10 @@ namespace net::worker::commands::Histogram{
 								end			(end	){}
 
 				void action(Pair *pair) const{
-					auto *buckets = hm4::getValAs<Histogram::Counter>(pair);
+					auto *buckets = hm4::getValAs<Histogram::count_type>(pair);
 
 					for(auto it = begin; it != end; ++it){
-						auto const item = from_string<Histogram::Range>(*it);
+						auto const item = from_string<Histogram::value_type>(*it);
 						hist(buckets, item, std::bool_constant<B>{});
 					}
 				}
@@ -115,6 +166,39 @@ namespace net::worker::commands::Histogram{
 
 
 
+		// HISTMEDIAN 1,2,3,4,5,6 key
+		template<bool B, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void HISTMEDIAN_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			if (p.size() != 2 + 1)
+				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_2);
+
+			auto const &key = p[2];
+
+			if (!hm4::Pair::isKeyValid(key))
+				return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			auto &hist = blob.construct<Histogram>(p[1]);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			const auto *buckets = getHistogramPtr(db, key, hist.bytes());
+
+			if (!buckets)
+				return result.set("0.0");
+
+			// auto const percentile = std::clamp<uint64_t>(from_string<uint64_t>(p[3]), 0, 100);
+			auto const percentile = 0.5;
+
+			auto const pp = hist.getPercentile<B>(buckets, percentile);
+
+			to_string_buffer_t buffer;
+
+			return result.set(formatDouble(pp, buffer));
+		}
+
+
+
 		// HISTPERCENTILE 1,2,3,4,5,6 key item
 		template<bool B, typename Protocol, typename MemoryManager, typename DBAdapter>
 		void HISTPERCENTILE_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
@@ -136,9 +220,10 @@ namespace net::worker::commands::Histogram{
 			if (!buckets)
 				return result.set("0.0");
 
-			auto const percentile = std::clamp<uint64_t>(from_string<uint64_t>(p[3]), 0, 100);
+			// auto const percentile = std::clamp<uint64_t>(from_string<uint64_t>(p[3]), 0, 100);
+			auto const percentile = std::clamp<double>(to_double_def(p[3]), 0.0, 1.0);
 
-			auto const pp = hist.getPercentile<B>(buckets, static_cast<double>(percentile));
+			auto const pp = hist.getPercentile<B>(buckets, percentile);
 
 			to_string_buffer_t buffer;
 
@@ -179,13 +264,156 @@ namespace net::worker::commands::Histogram{
 			auto &bcontainer = blob.construct<OutputBlob::SmallBufferContainer>();
 
 			for(auto it = std::begin(p) + varg; it != std::end(p); ++it){
-				auto const percentile = std::clamp<uint64_t>(from_string<uint64_t>(*it), 0, 100);
+				// auto const percentile = std::clamp<uint64_t>(from_string<uint64_t>(*it), 0, 100);
+				auto const percentile = std::clamp<double>(to_double_def(*it), 0.0, 1.0);
 
-				auto const pp = hist.getPercentile<B>(buckets, static_cast<double>(percentile));
+				auto const pp = hist.getPercentile<B>(buckets, percentile);
 
 				bcontainer.push_back();
 
 				container.push_back(formatDouble(pp, bcontainer.back()));
+			}
+
+			return result.set_container(container);
+		}
+
+
+
+		// HISTBOXPLOT 1,2,3,4,5,6 key key
+		template<bool B, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void HISTBOXPLOT_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg = 2;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_2);
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+				if (auto const &key = *itk; !hm4::Pair::isKeyValid(key))
+					return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			auto &hist = blob.construct<Histogram>(p[1]);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			auto *buckets = mergeHistogram(db, hist, std::begin(p) + varg, std::end(p), blob);
+
+			// buckets guaranteed not zero
+
+			auto &container  = blob.construct<OutputBlob::SmallContainer>();
+			auto &bcontainer = blob.construct<OutputBlob::SmallBufferContainer>();
+
+			auto _ = [&](double percentile){
+				double const pp = hist.getPercentile<B>(buckets, percentile);
+				bcontainer.push_back();
+				container.push_back(formatDouble(pp, bcontainer.back()));
+			};
+
+			_(0.00);
+			_(0.25);
+			_(0.50);
+			_(0.75);
+			_(1.00);
+
+			return result.set_container(container);
+		}
+
+
+
+		constexpr size_t BoxPlotWidth = 80;
+		using BoxPlotBuffer		= std::array<char, BoxPlotWidth>;
+		using BoxPlotBufferContainer	= StaticVector<BoxPlotBuffer, OutputBlob::SmallContainerSize>;
+
+
+		// HISTBOXPLOTHUMAN 1,2,3,4,5,6 key key
+		template<bool B, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void HISTBOXPLOTHUMAN_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg = 2;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_2);
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+				if (auto const &key = *itk; !hm4::Pair::isKeyValid(key))
+					return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			auto &hist = blob.construct<Histogram>(p[1]);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			auto *buckets = mergeHistogram(db, hist, std::begin(p) + varg, std::end(p), blob);
+
+			// buckets guaranteed not zero
+
+			BoxPlotBuffer buffer;
+
+			auto const sv = box_plot::draw(
+				{
+					hist.getPercentile<B>(buckets, 0.00),
+					hist.getPercentile<B>(buckets, 0.25),
+					hist.getPercentile<B>(buckets, 0.50),
+					hist.getPercentile<B>(buckets, 0.75),
+					hist.getPercentile<B>(buckets, 1.00)
+				}, buffer
+			);
+
+			return result.set(sv);
+		}
+
+		// HISTMBOXPLOTHUMAN 1,2,3,4,5,6 key key
+		template<bool B, typename Protocol, typename MemoryManager, typename DBAdapter>
+		void HISTMBOXPLOTHUMAN_process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg = 2;
+
+			if (p.size() < varg + 1)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_2);
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk)
+				if (!hm4::Pair::isKeyValid(*itk))
+					return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			auto &hist = blob.construct<Histogram>(p[1]);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			using DataContainer = StaticVector<std::array<double, 5>, OutputBlob::SmallContainerSize>;
+
+			auto &dcontainer  = blob.construct<DataContainer>();
+
+			auto min = std::numeric_limits<double>::max();
+			auto max = std::numeric_limits<double>::min();
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk){
+				const auto *buckets = getHistogramPtr(db, *itk, hist.bytes());
+
+				if (!buckets){
+					dcontainer.push_back({}); // zeroing...
+				}else{
+					dcontainer.push_back({
+						hist.getPercentile<B>(buckets, 0.00),
+						hist.getPercentile<B>(buckets, 0.25),
+						hist.getPercentile<B>(buckets, 0.50),
+						hist.getPercentile<B>(buckets, 0.75),
+						hist.getPercentile<B>(buckets, 1.00)
+					});
+
+					if (dcontainer.back()[0] < min)
+						min = dcontainer.back()[0];
+
+					if (dcontainer.back()[4] > max)
+						max = dcontainer.back()[4];
+				}
+			}
+
+			auto &container  = blob.construct<OutputBlob::SmallContainer>();
+			auto &bcontainer = blob.construct<BoxPlotBufferContainer>();
+
+			for(auto const &data : dcontainer){
+				bcontainer.push_back();
+				auto const sv = box_plot::draw(min, max, data, bcontainer.back());
+				container.push_back(sv);
 			}
 
 			return result.set_container(container);
@@ -306,55 +534,6 @@ namespace net::worker::commands::Histogram{
 			}
 
 			return result.set_container(container);
-		}
-
-
-
-		template<typename DBAdapter, typename Hist>
-		const Histogram::Counter *mergeHistogram(DBAdapter &db, Hist const &hist,
-							ParamContainer::const_iterator begin, ParamContainer::const_iterator end,
-								OutputBlob &blob){
-			const
-			Histogram::Counter *single	= nullptr;
-			Histogram::Counter *buckets	= nullptr;
-
-			for(auto it = begin; it != end; ++it){
-				auto const key = *it;
-
-				const auto *src = getHistogramPtr(db, key, hist.bytes());
-
-				if (!src)
-					continue;
-
-				if (buckets){
-					hist.mergeAppend(buckets, src);
-					continue;
-				}
-
-				if (!single){
-					// first item
-					single = src;
-				}else{
-					// second item
-					buckets = blob.allocateBytes<Histogram::Counter>(Histogram::BufferSize);
-
-					hist.mergeCopy(buckets, single);
-					hist.mergeAppend(buckets, src);
-				}
-			}
-
-			if (buckets)
-				return buckets;
-
-			if (single)
-				return single;
-
-			// empty range
-			buckets = blob.allocateBytes<Histogram::Counter>(Histogram::BufferSize);
-
-			hist.clear(buckets);
-
-			return buckets;
 		}
 
 	} // namespace impl_
@@ -504,7 +683,7 @@ namespace net::worker::commands::Histogram{
 				size_t const remaining = static_cast<size_t>(end - ptr);
 
 				auto const res = [&](){
-					if (row.label != std::numeric_limits<Histogram::Range>::max()){
+					if (row.label != std::numeric_limits<Histogram::value_type>::max()){
 						return fmt::format_to_n(
 							ptr,
 							remaining,
@@ -602,7 +781,7 @@ namespace net::worker::commands::Histogram{
 
 			// guess what, we do not need to merge.
 
-			Histogram::Counter count = 0;
+			Histogram::count_type count = 0;
 
 			for(auto itk = std::begin(p) + varg; itk != std::end(p); ++itk){
 				auto const &key = *itk;
@@ -720,7 +899,7 @@ namespace net::worker::commands::Histogram{
 			void action(Pair *pair) const{
 				auto const vstep = 2;
 
-				auto *buckets = hm4::getValAs<Histogram::Counter>(pair);
+				auto *buckets = hm4::getValAs<Histogram::count_type>(pair);
 
 				for(auto it = begin; it != end; it += vstep){
 					auto const index = from_string<size_t			>(*(it + 0));
@@ -728,7 +907,7 @@ namespace net::worker::commands::Histogram{
 					if (index >= hist.size())
 						continue;
 
-					auto const value = from_string<Histogram::Counter	>(*(it + 1));
+					auto const value = from_string<Histogram::count_type	>(*(it + 1));
 
 					hist.setBucket(buckets, index, value);
 				}
@@ -804,11 +983,11 @@ namespace net::worker::commands::Histogram{
 							end			(end	){}
 
 			void action(Pair *pair) const{
-				auto *buckets = hm4::getValAs<Histogram::Counter>(pair);
+				auto *buckets = hm4::getValAs<Histogram::count_type>(pair);
 
 				size_t index = 0;
 				for(auto it = begin; it != end; ++it){
-					auto const value = from_string<Histogram::Counter>(*it);
+					auto const value = from_string<Histogram::count_type>(*it);
 
 					hist.setBucket(buckets, index++, value);
 				}
@@ -913,7 +1092,7 @@ namespace net::worker::commands::Histogram{
 							end			(end	){}
 
 			void action(Pair *pair) const{
-				auto *buckets = hm4::getValAs<HistogramLite::Counter>(pair);
+				auto *buckets = hm4::getValAs<HistogramLite::count_type>(pair);
 
 				// buckets are prepared and cleaned if needed
 
@@ -930,25 +1109,6 @@ namespace net::worker::commands::Histogram{
 	private:
 		constexpr inline static std::string_view cmd__[] = {
 			"histmerge",	"HISTMERGE"
-		};
-	};
-
-
-
-	template<typename Protocol, typename MemoryManager, typename DBAdapter>
-	struct HISTPERCENTILELINEAR : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
-
-		HISTPERCENTILELINEAR() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTPERCENTILELINEAR", std::begin(cmd__), std::end(cmd__)){}
-
-		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
-			using namespace impl_;
-
-			return HISTPERCENTILE_process<1>(p, db, result, blob);
-		}
-
-	private:
-		constexpr inline static std::string_view cmd__[] = {
-			"histpercentilelinear",	"HISTPERCENTILELINEAR"
 		};
 	};
 
@@ -974,19 +1134,19 @@ namespace net::worker::commands::Histogram{
 
 
 	template<typename Protocol, typename MemoryManager, typename DBAdapter>
-	struct HISTMPERCENTILELINEAR : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+	struct HISTPERCENTILELINEAR : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
 
-		HISTMPERCENTILELINEAR() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMPERCENTILELINEAR", std::begin(cmd__), std::end(cmd__)){}
+		HISTPERCENTILELINEAR() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTPERCENTILELINEAR", std::begin(cmd__), std::end(cmd__)){}
 
 		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
 			using namespace impl_;
 
-			return HISTMPERCENTILE_process<1>(p, db, result, blob);
+			return HISTPERCENTILE_process<1>(p, db, result, blob);
 		}
 
 	private:
 		constexpr inline static std::string_view cmd__[] = {
-			"histmpercentilelinear",	"HISTMPERCENTILELINEAR"
+			"histpercentilelinear",	"HISTPERCENTILELINEAR"
 		};
 	};
 
@@ -1006,6 +1166,177 @@ namespace net::worker::commands::Histogram{
 	private:
 		constexpr inline static std::string_view cmd__[] = {
 			"histmpercentile",	"HISTMPERCENTILE"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMPERCENTILELINEAR : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMPERCENTILELINEAR() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMPERCENTILELINEAR", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTMPERCENTILE_process<1>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmpercentilelinear",	"HISTMPERCENTILELINEAR"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMEDIAN : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMEDIAN() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMEDIAN", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTMEDIAN_process<0>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmedian",	"HISTMEDIAN"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMEDIANLINEAR : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMEDIANLINEAR() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMEDIANLINEAR", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTMEDIAN_process<1>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmedianlinear",	"HISTMEDIANLINEAR"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTBOXPLOT : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTBOXPLOT() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTBOXPLOT", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTBOXPLOT_process<0>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histboxplot",	"HISTBOXPLOT"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTBOXPLOTLINEAR : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTBOXPLOTLINEAR() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTBOXPLOTLINEAR", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTBOXPLOT_process<1>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histboxplotlinear",	"HISTBOXPLOTLINEAR"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTBOXPLOTHUMAN : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTBOXPLOTHUMAN() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTBOXPLOTHUMAN", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTBOXPLOTHUMAN_process<0>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histboxplothuman",	"HISTBOXPLOTHUMAN"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTBOXPLOTLINEARHUMAN : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTBOXPLOTLINEARHUMAN() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTBOXPLOTLINEARHUMAN", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTBOXPLOTHUMAN_process<1>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histboxplotlinearhuman",	"HISTBOXPLOTLINEARHUMAN"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMBOXPLOTHUMAN : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMBOXPLOTHUMAN() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMBOXPLOTHUMAN", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTMBOXPLOTHUMAN_process<0>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmboxplothuman",	"HISTMBOXPLOTHUMAN"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct HISTMBOXPLOTLINEARHUMAN : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		HISTMBOXPLOTLINEARHUMAN() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("HISTMBOXPLOTLINEARHUMAN", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			using namespace impl_;
+
+			return HISTMBOXPLOTHUMAN_process<1>(p, db, result, blob);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"histmboxplotlinearhuman",	"HISTMBOXPLOTLINEARHUMAN"
 		};
 	};
 
@@ -1192,17 +1523,29 @@ namespace net::worker::commands::Histogram{
 
 				HISTHUMAN		,
 
-				HISTPERCENTILELINEAR	,
 				HISTPERCENTILE		,
-				HISTMPERCENTILELINEAR	,
 				HISTMPERCENTILE		,
+				HISTMEDIAN		,
+				HISTBOXPLOT		,
+				HISTBOXPLOTHUMAN	,
+				HISTMBOXPLOTHUMAN	,
+
+				HISTPERCENTILELINEAR	,
+				HISTMPERCENTILELINEAR	,
+				HISTMEDIANLINEAR	,
+				HISTBOXPLOTLINEAR	,
+				HISTBOXPLOTLINEARHUMAN	,
+				HISTMBOXPLOTLINEARHUMAN	,
 
 				HISTOVERLAP		,
 				HISTMOVERLAP		,
+
 				HISTJACCARD		,
 				HISTMJACCARD		,
+
 				HISTDICE		,
 				HISTMDICE		,
+
 				HISTCOSINE		,
 				HISTMCOSINE
 			>(pack);

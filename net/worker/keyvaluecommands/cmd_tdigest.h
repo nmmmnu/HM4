@@ -874,7 +874,7 @@ namespace net::worker::commands::TDigest{
 
 		TDINFO() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("TDINFO", std::begin(cmd__), std::end(cmd__)){}
 
-		// TDCENTROIDCOUNT key capacity
+		// TDINFO key capacity
 		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &) final{
 			return process__(p, db, result);
 		}
