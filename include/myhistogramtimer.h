@@ -4,6 +4,8 @@
 #include "mytime.h"
 
 #include <cstring>
+#include <cassert>
+
 #include <numeric>	// accumulate
 
 namespace my_histogram_timer{
@@ -155,7 +157,9 @@ namespace my_histogram_timer{
 			if (total == 0)
 				return 0.0;
 
-			auto const targetCount = static_cast<double>(total) * (percentile / 100.0);
+			assert(percentile >= 0.0 && percentile <= 1.0);
+
+			auto const targetCount = static_cast<double>(total) * percentile;
 
 			double cumulative = 0;
 

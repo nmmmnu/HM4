@@ -302,23 +302,25 @@ namespace net::worker::commands::Latency{
 			case SUB_DB[0]:
 			case SUB_DB[1]:
 				{
-					auto const  id   = from_string<uint64_t>(p[2]);
-					const auto *hist = getHistogramDB(id, db);
+					auto const  id		= from_string<uint64_t>(p[2]);
+					const auto *hist	= getHistogramDB(id, db);
 
-					auto const  pp   = std::clamp<uint64_t>(from_string<uint64_t>(p[3]), 0, 100);
+				//	auto const  percentile	= std::clamp<uint64_t>(from_string<uint64_t>(p[3]), 0, 100);
+					auto const  percentile	= std::clamp<double>(to_double_def(p[3]), 0.0, 1.0);
 
-					return process__(id, pp, hist, result);
+					return process__(id, percentile, hist, result);
 				}
 
 			case SUB_CMD[0]:
 			case SUB_CMD[1]:
 				{
-					auto const  id   = from_string<uint64_t>(p[2]);
-					const auto  hist = getHistogramCMD(id, blob);
+					auto const  id		= from_string<uint64_t>(p[2]);
+					const auto  hist	= getHistogramCMD(id, blob);
 
-					auto const  pp   = std::clamp<uint64_t>(from_string<uint64_t>(p[3]), 0, 100);
+				//	auto const  percentile	= std::clamp<uint64_t>(from_string<uint64_t>(p[3]), 0, 100);
+					auto const  percentile	= std::clamp<double>(to_double_def(p[3]), 0.0, 1.0);
 
-					return process__(id, pp, hist, result);
+					return process__(id, percentile, hist, result);
 				}
 
 			default:
@@ -327,17 +329,17 @@ namespace net::worker::commands::Latency{
 			}
 		}
 
-		static void process__(uint64_t id, uint64_t percentile, const my_histogram_timer::Timer *hist, Result<Protocol,MemoryManager> &result){
+		static void process__(uint64_t id, double percentile, const my_histogram_timer::Timer *hist, Result<Protocol,MemoryManager> &result){
 			if (!hist)
 				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
 			else
 				return process__(id, percentile, *hist, result);
 		}
 
-		static void process__(uint64_t, uint64_t percentile, const my_histogram_timer::Timer &hist, Result<Protocol,MemoryManager> &result){
+		static void process__(uint64_t, double percentile, const my_histogram_timer::Timer &hist, Result<Protocol,MemoryManager> &result){
 			using namespace latency_impl_;
 
-			auto const pp = hist.getPercentileUs(static_cast<double>(percentile));
+			auto const pp = hist.getPercentileUs(percentile);
 
 			to_string_buffer_t buffer;
 
@@ -414,8 +416,9 @@ namespace net::worker::commands::Latency{
 			auto &container		= blob.construct<OutputBlob::SmallContainer>();
 
 			for(auto it = first; it != last; ++it){
-				auto const percentile	= std::clamp<uint64_t>(from_string<uint64_t>(*it), 0, 100);
-				auto const pp		= hist.getPercentileUs(static_cast<double>(percentile));
+			//	auto const percentile	= std::clamp<uint64_t>(from_string<uint64_t>(*it), 0, 100);
+				auto const percentile	= std::clamp<double>(to_double_def(*it), 0.0, 1.0);
+				auto const pp		= hist.getPercentileUs(percentile);
 
 				bcontainer.push_back();
 				container.push_back(formatDouble(pp, bcontainer.back()));
