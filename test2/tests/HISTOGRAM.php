@@ -27,12 +27,12 @@ function cmd_HISTOGRAM($redis){
 	expect("HISTCOUNT",	rawCommand($redis, "histcount",		$bounds, "a") == 19							);
 
 	// percentiles
-	expect("HISTPERCENTILE",	rawCommand($redis, "histpercentile", $bounds, "a", 50) == 2.0						);
-	expect("HISTPERCENTILELINEAR",	abs(rawCommand($redis, "histpercentilelinear", $bounds, "a", 50) - 1.7) < 0.0001			);
+	expect("HISTPERCENTILE",	rawCommand($redis, "histpercentile", $bounds, "a", 0.50) == 2.0						);
+	expect("HISTPERCENTILELINEAR",	abs(rawCommand($redis, "histpercentilelinear", $bounds, "a", 0.50) - 1.7) < 0.0001			);
 
-	expect("HISTMPERCENTILE",	rawCommand($redis, "histmpercentile", $bounds, "a", 50, 90, 95) == [2, 4, 4]				);
+	expect("HISTMPERCENTILE",	rawCommand($redis, "histmpercentile", $bounds, "a", 0.50, 0.90, 0.95) == [2, 4, 4]			);
 
-	$mpl = rawCommand($redis, "histmpercentilelinear", $bounds, "a", 50, 90, 95);
+	$mpl = rawCommand($redis, "histmpercentilelinear", $bounds, "a", 0.50, 0.90, 0.95);
 	expect("HISTMPERCENTILELINEAR",	abs($mpl[0] - 1.7) < 0.0001 && abs($mpl[1] - 3.7) < 0.0001 && $mpl[2] == 4.0				);
 
 	// merge & multi-key reads
