@@ -232,12 +232,28 @@ namespace net::worker{
 		WorkerStatus operator()(IOBuffer<MemoryManager> &buffer, MemoryManager &mm){
 			using Status  = protocol::ProtocolStatus;
 
+			TM<0> tmAll	;
+			TM<1> tmParse	;
+			TM<2> tmExecute	;
+
+			if constexpr(Profiling){
+				tmAll.start(blob_);
+			}
+
 			// PASS
 
 			if (buffer.size() == 0)
 				return WorkerStatus::PASS;
 
+			if constexpr(Profiling){
+				tmParse.start(blob_);
+			}
+
 			const Status status = protocol_( std::string_view{ buffer } );
+
+			if constexpr(Profiling){
+				tmParse.stop();
+			}
 
 			if (status == Status::BUFFER_NOT_READ)
 				return WorkerStatus::PASS;
@@ -271,14 +287,15 @@ namespace net::worker{
 
 			blob_.resetAllocator();
 
-			if constexpr(!Profiling){
-				command(protocol_.getParams(), db_, result, blob_);
-			}else{
-				auto &timer = blob_.getTimerCmd();
+			if constexpr(Profiling){
+				tmExecute.start(blob_);
+			}
 
-				auto const guard = timer();
+			command(protocol_.getParams(), db_, result, blob_);
 
-				command(protocol_.getParams(), db_, result, blob_);
+			if constexpr(Profiling){
+				tmExecute	.stop();
+				tmAll		.stop();
 			}
 
 			return translate_(result, buffer);
@@ -288,6 +305,23 @@ namespace net::worker{
 		void connection_notify(Args &&...args){
 			db_.connection_notify(std::forward<Args>(args)...);
 		}
+
+	private:
+		template<uint64_t ID>
+		struct TM{
+			my_histogram_timer::Timer	*timer;
+			uint64_t			point;
+
+			void start(commands::OutputBlob &blob){
+				timer = &blob.getTimerCmd(ID);
+
+				point = timer->start();
+			}
+
+			void stop(){
+				timer->stop(point);
+			}
+		};
 
 	private:
 		WorkerStatus translate_(commands::Result<Protocol,MemoryManager> const result, IOBuffer<MemoryManager> &buffer){

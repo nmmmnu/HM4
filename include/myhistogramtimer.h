@@ -151,11 +151,12 @@ namespace my_histogram_timer{
 			return result;
 		}
 
-		double getPercentileUs(double const percentile) const{
+		template<bool Interpolate, bool LogScale = false>
+		double getPercentileUs(double const percentile, double const cut = 1.0) const{
 			auto const total = getCount();
 
-			if (total == 0)
-				return 0.0;
+			if (total == 0 || size() == 0)
+			    return 0.0;
 
 			assert(percentile >= 0.0 && percentile <= 1.0);
 
@@ -163,26 +164,51 @@ namespace my_histogram_timer{
 
 			double cumulative = 0;
 
+			auto schema = [](uint64_t index){
+				if constexpr(LogScale){
+					return static_cast<double>(index);
+				}else{
+					return static_cast<double>(uint64_t{ 1 } << index);
+				}
+			};
+
 			for (uint8_t i = 0; i < size(); ++i){
 				auto const val = static_cast<double>(buckets[i]);
 
+				// speed up, but also fix the case, when percentile == 0.0
+				if (val == 0.0)
+					continue;
+
 				if (cumulative + double{ val } >= targetCount){
-					auto const lower = (i > 0) ? static_cast<double>(uint64_t{ 1 } << (i - 1)) : 0.0;
-					auto const upper = (i > 0) ? static_cast<double>(uint64_t{ 1 } << (i - 0)) : 1.0;
+					// check for overflow bucket:
+					if (i == size() - 1)
+						return (i > 0) ? static_cast<double>(schema(i - 1)) : 0.0;
 
-					if (val == 0)
-						return lower;
+					if constexpr(Interpolate){
+						auto const lower = (i > 0) ? static_cast<double>(schema(i - 1)) : 0.0;
+						auto const upper =           static_cast<double>(schema(i - 0));
 
-					auto const rankInBucket = targetCount  - cumulative;
-					auto const fraction     = rankInBucket / val;
+						if (val == 0)
+							return lower;
 
-					return lower + fraction * (upper - lower);
+						auto const rankInBucket = targetCount  - cumulative;
+						auto const fraction     = rankInBucket / val;
+
+						return lower + fraction * (upper - lower);
+					}else{
+						return static_cast<double>(schema(i));
+					}
 				}
 
 				cumulative += val;
+
+				if constexpr(LogScale){
+					if (cut > 0.95)
+						break;
+				}
 			}
 
-			return static_cast<double>(uint64_t{ 1 } << (size() - 1));
+			return size() > 1 ? static_cast<double>(schema(size() - 2)) : 0.0;
 		}
 
 	private:

@@ -10,6 +10,9 @@ HISTHUMAN,			"HISTHUMAN"
 histcount,			"HISTCOUNT"
 HISTCOUNT,			"HISTCOUNT"
 # ---
+histmean,			"HISTMEAN"
+HISTMEAN,			"HISTMEAN"
+# ---
 # ---
 # ---
 histpercentile,			"HISTPERCENTILE"

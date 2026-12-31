@@ -143,8 +143,10 @@ namespace net::worker::commands{
 			MyAllocator::destruct<T>(allocator_, p);
 		}
 
-		auto &getTimerCmd(){
-			return timerCmd_;
+		auto &getTimerCmd(uint64_t id){
+			assert(id < timerCmd_.size());
+
+			return timerCmd_[id];
 		}
 
 	private:
@@ -170,7 +172,7 @@ namespace net::worker::commands{
 
 		size_t						allocations_	= 0;
 
-		my_histogram_timer::Timer			timerCmd_;
+		std::array<my_histogram_timer::Timer, 3>	timerCmd_;
 	};
 
 

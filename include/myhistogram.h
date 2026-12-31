@@ -414,7 +414,7 @@ namespace my_histogram{
 			for (size_t i = 0; i < size(); ++i){
 				auto const val = static_cast<double>(betoh(buckets[i]));
 
-				// fix when percentile == 0.0, also speed up
+				// speed up, but also fix the case, when percentile == 0.0
 				if (val == 0.0)
 					continue;
 
@@ -424,13 +424,13 @@ namespace my_histogram{
 						return i > 0 ? static_cast<double>(schema_[i - 1]) : 0.0;
 
 					if constexpr(Interpolate){
-						auto const upper =         static_cast<double>(schema_[i    ]);
 						auto const lower = i > 0 ? static_cast<double>(schema_[i - 1]) : 0.0;
+						auto const upper =         static_cast<double>(schema_[i - 0]);
 
 						if (val == 0.0)
 							return lower;
 
-						auto const rankInBucket = targetCount - cumulative;
+						auto const rankInBucket = targetCount  - cumulative;
 						auto const fraction     = rankInBucket / val;
 
 						return lower + fraction * (upper - lower);
@@ -443,6 +443,35 @@ namespace my_histogram{
 			}
 
 			return size() > 1 ? static_cast<double>(schema_[size() - 2]) : 0.0;
+		}
+
+		[[nodiscard]]
+		constexpr auto getMean(const count_type *buckets) const{
+			auto const size = this->size();
+
+			if (size == 0)
+				return 0.0;
+
+			double sum	= 0.0;
+			double total	= 0.0;
+
+			// normal buckets
+			for (size_t i = 0; i < size - 1; ++i){
+				auto const value = static_cast<double>(betoh(buckets[i]));
+
+				sum	+= value * static_cast<double>(schema_[i]);
+				total	+= value;
+			}
+
+			// overflow bucket
+			if (size > 1){
+				auto const value = static_cast<double>(betoh(buckets[size - 1]));
+
+				sum	+= value * static_cast<double>(schema_[size - 2]);
+				total	+= value;
+			}
+
+			return total > 0.0 ? sum / total : 0.0;
 		}
 
 	public:

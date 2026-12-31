@@ -1,7 +1,7 @@
 #include "base.h"
 #include "timerlist.h"
 
-
+#include "boxplot.h"
 
 namespace net::worker::commands::Latency{
 
@@ -17,6 +17,22 @@ namespace net::worker::commands::Latency{
 
 		constexpr char			SUB_DB[2]	= {'D', 'd'};
 		constexpr char			SUB_CMD[2]	= {'C', 'c'};
+
+		constexpr bool			Interpolate	= true;
+
+		constexpr size_t		BoxPlotWidth = 80;
+		using BoxPlotBuffer		= std::array<char, BoxPlotWidth>;
+		using BoxPlotBufferContainer	= StaticVector<BoxPlotBuffer, OutputBlob::SmallContainerSize>;
+
+		constexpr double_t		PERCENTILE_CUT	= 0.95;
+
+		inline double getPercentile(const my_histogram_timer::Timer &hist, double percentile){
+			return hist.getPercentileUs<true>(percentile);
+		}
+
+		inline double getPercentileLog(const my_histogram_timer::Timer &hist, double percentile){
+			return hist.getPercentileUs<true, true>(percentile, PERCENTILE_CUT);
+		}
 
 		template<uint64_t id, class DBAdapter>
 		auto getHistogramDB_(DBAdapter const &db) -> my_histogram_timer::Timer *{
@@ -40,21 +56,23 @@ namespace net::worker::commands::Latency{
 				case 10 + 1:  return getHistogramDB_<10 + 1>(db);
 
 				case 20    :  return getHistogramDB_<20    >(db);
+
 				default:      return nullptr;
 				}
 			}else{
 				switch(id){
 				case      0:  return getHistogramDB_<     0>(db);
+
 				default:      return nullptr;
 				}
 			}
 		}
 
 		auto getHistogramCMD(uint64_t id, OutputBlob &blob) -> my_histogram_timer::Timer *{
-			switch(id){
-			case 0:  return & blob.getTimerCmd();
-			default: return nullptr;
-			}
+			if (id < 3)
+				return & blob.getTimerCmd(id);
+			else
+				return nullptr;
 		}
 
 		template<class DBAdapter, typename F>
@@ -65,8 +83,6 @@ namespace net::worker::commands::Latency{
 				if (auto *h = getHistogramDB(id, db); h)
 					functor(*h, sys, id);
 			};
-
-
 
 			if constexpr(!DBAdapter::MUTABLE){
 				f( 0    );
@@ -108,7 +124,9 @@ namespace net::worker::commands::Latency{
 				return
 					"DB  :  0 : DISKLIST : R :	\n"
 					"\n"
-					"CMD :  0 : ALL_CMD  :   :	\n"
+					"CMD :  0 : ALL      :   :	\n"
+					"CMD :  1 : PARCE    :   :	\n"
+					"CMD :  2 : EXECUTE  :   :	\n"
 				;
 			}else{
 				return
@@ -120,7 +138,9 @@ namespace net::worker::commands::Latency{
 					"\n"
 					"DB  : 20 : DISKLIST : R :	\n"
 					"\n"
-					"CMD :  0 : ALL_CMD  :   :	\n"
+					"CMD :  0 : ALL      :   :	\n"
+					"CMD :  1 : PARCE    :   :	\n"
+					"CMD :  2 : EXECUTE  :   :	\n"
 				;
 			}
 		}
@@ -135,6 +155,21 @@ namespace net::worker::commands::Latency{
 				return {};
 			else
 				return { buffer.data(), result.size };
+		}
+
+		template<typename DBAdapter>
+		auto getHistogram(std::string_view subsystem, uint64_t id, DBAdapter &db, OutputBlob &blob) -> const my_histogram_timer::Timer *{
+			switch(subsystem[0]){
+			case SUB_DB[0]:
+			case SUB_DB[1]:		return getHistogramDB(id, db);
+
+			case SUB_CMD[0]:
+			case SUB_CMD[1]:	return getHistogramCMD(id, blob);
+
+			default:
+				// no subsystem selected
+				return nullptr;
+			}
 		}
 
 	} // namespace latency_impl_
@@ -156,36 +191,13 @@ namespace net::worker::commands::Latency{
 			if (p.size() != 3)
 				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_2);
 
-			auto const subsystem = p[1][0];
+			auto const subsystem	= p[1];
+			auto const id		= from_string<uint64_t>(p[2]);
 
 			using namespace latency_impl_;
 
-			switch(subsystem){
-			case SUB_DB[0]:
-			case SUB_DB[1]:
-				{
-					auto const  id   = from_string<uint64_t>(p[2]);
-					const auto *hist = getHistogramDB(id, db);
+			const auto *hist = getHistogram(subsystem, id, db, blob);
 
-					return process__(id, hist, result, blob);
-				}
-
-			case SUB_CMD[0]:
-			case SUB_CMD[1]:
-				{
-					auto const  id   = from_string<uint64_t>(p[2]);
-					const auto  hist = getHistogramCMD(id, blob);
-
-					return process__(id, hist, result, blob);
-				}
-
-			default:
-				// no subsystem selected
-				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
-			}
-		}
-
-		static void process__(uint64_t id, const my_histogram_timer::Timer *hist, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
 			if (!hist)
 				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
 			else
@@ -229,36 +241,13 @@ namespace net::worker::commands::Latency{
 			if (p.size() != 3)
 				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_2);
 
-			auto const subsystem = p[1][0];
+			auto const subsystem	= p[1];
+			auto const id		= from_string<uint64_t>(p[2]);
 
 			using namespace latency_impl_;
 
-			switch(subsystem){
-			case SUB_DB[0]:
-			case SUB_DB[1]:
-				{
-					auto const  id   = from_string<uint64_t>(p[2]);
-					const auto *hist = getHistogramDB(id, db);
+			const auto *hist = getHistogram(subsystem, id, db, blob);
 
-					return process__(id, hist, result);
-				}
-
-			case SUB_CMD[0]:
-			case SUB_CMD[1]:
-				{
-					auto const  id   = from_string<uint64_t>(p[2]);
-					const auto  hist = getHistogramCMD(id, blob);
-
-					return process__(id, hist, result);
-				}
-
-			default:
-				// no subsystem selected
-				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
-			}
-		}
-
-		static void process__(uint64_t id, const my_histogram_timer::Timer *hist, Result<Protocol,MemoryManager> &result){
 			if (!hist)
 				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
 			else
@@ -280,66 +269,87 @@ namespace net::worker::commands::Latency{
 
 
 	template<typename Protocol, typename MemoryManager, typename DBAdapter>
-	struct LATENCYPERCENTILE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+	struct LATENCYMEDIAN : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
 
-		LATENCYPERCENTILE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("LATENCYPERCENTILE", std::begin(cmd__), std::end(cmd__)){}
+		LATENCYMEDIAN() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("LATENCYMEDIAN", std::begin(cmd__), std::end(cmd__)){}
 
-		// LATENCYPERCENTILE subsystem object_id percentile
 		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
 			return process__(p, db, result, blob);
 		}
 
 	private:
+		// LATENCYMEDIAN subsystem object_id
 		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
-			if (p.size() != 4)
-				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_3);
+			if (p.size() != 3)
+				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_2);
 
-			auto const subsystem = p[1][0];
+			auto const subsystem	= p[1];
+			auto const id		= from_string<uint64_t>(p[2]);
 
 			using namespace latency_impl_;
 
-			switch(subsystem){
-			case SUB_DB[0]:
-			case SUB_DB[1]:
-				{
-					auto const  id		= from_string<uint64_t>(p[2]);
-					const auto *hist	= getHistogramDB(id, db);
+			const auto *hist = getHistogram(subsystem, id, db, blob);
 
-				//	auto const  percentile	= std::clamp<uint64_t>(from_string<uint64_t>(p[3]), 0, 100);
-					auto const  percentile	= std::clamp<double>(to_double_def(p[3]), 0.0, 1.0);
-
-					return process__(id, percentile, hist, result);
-				}
-
-			case SUB_CMD[0]:
-			case SUB_CMD[1]:
-				{
-					auto const  id		= from_string<uint64_t>(p[2]);
-					const auto  hist	= getHistogramCMD(id, blob);
-
-				//	auto const  percentile	= std::clamp<uint64_t>(from_string<uint64_t>(p[3]), 0, 100);
-					auto const  percentile	= std::clamp<double>(to_double_def(p[3]), 0.0, 1.0);
-
-					return process__(id, percentile, hist, result);
-				}
-
-			default:
-				// no subsystem selected
-				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
-			}
-		}
-
-		static void process__(uint64_t id, double percentile, const my_histogram_timer::Timer *hist, Result<Protocol,MemoryManager> &result){
 			if (!hist)
 				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
-			else
-				return process__(id, percentile, *hist, result);
+
+			auto const percentile	= 0.5;
+
+			return process__(id, percentile, *hist, result);
 		}
 
 		static void process__(uint64_t, double percentile, const my_histogram_timer::Timer &hist, Result<Protocol,MemoryManager> &result){
 			using namespace latency_impl_;
 
-			auto const pp = hist.getPercentileUs(percentile);
+			auto const pp = getPercentile(hist, percentile);
+
+			to_string_buffer_t buffer;
+
+			return result.set(formatDouble(pp, buffer));
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"latencymedian",	"LATENCYMEDIAN"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct LATENCYPERCENTILE : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		LATENCYPERCENTILE() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("LATENCYPERCENTILE", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return process__(p, db, result, blob);
+		}
+
+	private:
+		// LATENCYPERCENTILE subsystem object_id percentile
+		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			if (p.size() != 4)
+				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_3);
+
+			auto const subsystem	= p[1];
+			auto const id		= from_string<uint64_t>(p[2]);
+
+			using namespace latency_impl_;
+
+			const auto *hist = getHistogram(subsystem, id, db, blob);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+
+			auto const percentile = std::clamp<double>(to_double_def(p[3]), 0.0, 1.0);
+
+			return process__(id, percentile, *hist, result);
+		}
+
+		static void process__(uint64_t, double percentile, const my_histogram_timer::Timer &hist, Result<Protocol,MemoryManager> &result){
+			using namespace latency_impl_;
+
+			auto const pp = getPercentile(hist, percentile);
 
 			to_string_buffer_t buffer;
 
@@ -371,43 +381,20 @@ namespace net::worker::commands::Latency{
 
 			auto const varg  = 3;
 
-			auto const subsystem = p[1][0];
+			auto const subsystem	= p[1];
+			auto const id		= from_string<uint64_t>(p[2]);
 
 			using namespace latency_impl_;
 
-			switch(subsystem){
-			case SUB_DB[0]:
-			case SUB_DB[1]:
-				{
-					auto const  id   = from_string<uint64_t>(p[2]);
-					const auto *hist = getHistogramDB(id, db);
+			const auto *hist = getHistogram(subsystem, id, db, blob);
 
-					return process__(id, std::begin(p) + varg, std::end(p), hist, result, blob);
-				}
-
-			case SUB_CMD[0]:
-			case SUB_CMD[1]:
-				{
-					auto const  id   = from_string<uint64_t>(p[2]);
-					const auto  hist = getHistogramCMD(id, blob);
-
-					return process__(id, std::begin(p) + varg, std::end(p), hist, result, blob);
-				}
-
-			default:
-				// no subsystem selected
-				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
-			}
-		}
-
-		using IT = ParamContainer::iterator;
-
-		static void process__(uint64_t id, IT first, IT last, const my_histogram_timer::Timer *hist, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
 			if (!hist)
 				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
 			else
-				return process__(id, first, last, *hist, result, blob);
+				return process__(id, std::begin(p) + varg, std::end(p), *hist, result, blob);
 		}
+
+		using IT = ParamContainer::iterator;
 
 		static void process__(uint64_t, IT first, IT last, const my_histogram_timer::Timer &hist, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
 			using namespace latency_impl_;
@@ -418,7 +405,7 @@ namespace net::worker::commands::Latency{
 			for(auto it = first; it != last; ++it){
 			//	auto const percentile	= std::clamp<uint64_t>(from_string<uint64_t>(*it), 0, 100);
 				auto const percentile	= std::clamp<double>(to_double_def(*it), 0.0, 1.0);
-				auto const pp		= hist.getPercentileUs(percentile);
+				auto const pp		= getPercentile(hist, percentile);
 
 				bcontainer.push_back();
 				container.push_back(formatDouble(pp, bcontainer.back()));
@@ -430,6 +417,201 @@ namespace net::worker::commands::Latency{
 	private:
 		constexpr inline static std::string_view cmd__[] = {
 			"latencympercentile",	"LATENCYMPERCENTILE"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct LATENCYBOXPLOT : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		LATENCYBOXPLOT() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("LATENCYBOXPLOT", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return process__(p, db, result, blob);
+		}
+
+	private:
+		// LATENCYBOXPLOT subsystem object_id
+		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			if (p.size() != 3)
+				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_2);
+
+			auto const subsystem	= p[1];
+			auto const id		= from_string<uint64_t>(p[2]);
+
+			using namespace latency_impl_;
+
+			const auto *hist = getHistogram(subsystem, id, db, blob);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+			else
+				return process__(id, *hist, result, blob);
+		}
+
+		static void process__(uint64_t, const my_histogram_timer::Timer &hist, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			using namespace latency_impl_;
+
+			auto &bcontainer	= blob.construct<OutputBlob::SmallBufferContainer>();
+			auto &container		= blob.construct<OutputBlob::SmallContainer>();
+
+			auto _ = [&](double percentile){
+				auto const pp	= getPercentileLog(hist, percentile);
+
+				bcontainer.push_back();
+				container.push_back(formatDouble(pp, bcontainer.back()));
+			};
+
+			_(0.00);
+			_(0.25);
+			_(0.50);
+			_(0.75);
+			_(1.00);
+
+			return result.set_container(container);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"latencyboxplot",	"LATENCYBOXPLOT"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct LATENCYBOXPLOTHUMAN : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		LATENCYBOXPLOTHUMAN() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("LATENCYBOXPLOTHUMAN", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return process__(p, db, result, blob);
+		}
+
+	private:
+		// LATENCYBOXPLOTHUMAN subsystem object_id
+		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			if (p.size() != 3)
+				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_2);
+
+			auto const subsystem	= p[1];
+			auto const id		= from_string<uint64_t>(p[2]);
+
+			using namespace latency_impl_;
+
+			const auto *hist = getHistogram(subsystem, id, db, blob);
+
+			if (!hist)
+				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
+			else
+				return process__(id, *hist, result);
+		}
+
+		static void process__(uint64_t, const my_histogram_timer::Timer &hist, Result<Protocol,MemoryManager> &result){
+			using namespace latency_impl_;
+
+			BoxPlotBuffer buffer;
+
+			auto const sv = box_plot::draw(
+				{
+					getPercentileLog(hist, 0.00),
+					getPercentileLog(hist, 0.25),
+					getPercentileLog(hist, 0.50),
+					getPercentileLog(hist, 0.75),
+					getPercentileLog(hist, 1.00)
+				}, buffer
+			);
+
+			return result.set(sv);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"latencyboxplothuman",	"LATENCYBOXPLOTHUMAN"
+		};
+	};
+
+
+
+	template<typename Protocol, typename MemoryManager, typename DBAdapter>
+	struct LATENCYMBOXPLOTHUMAN : BaseCommandRO<Protocol,MemoryManager,DBAdapter>{
+
+		LATENCYMBOXPLOTHUMAN() : BaseCommandRO<Protocol,MemoryManager,DBAdapter>("LATENCYMBOXPLOTHUMAN", std::begin(cmd__), std::end(cmd__)){}
+
+		void process(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob) final{
+			return process__(p, db, result, blob);
+		}
+
+	private:
+		// LATENCYBOXPLOTHUMAN subsystem object_id subsystem object_id
+		static void process__(ParamContainer const &p, DBAdapter &db, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			auto const varg = 1;
+
+			if (p.size() < 3 || (p.size() - varg) % 2 != 0)
+				return result.set_error(ResultErrorMessages::NEED_GROUP_PARAMS_2);
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); itk += 2)
+				if (const auto &key = *itk;            !hm4::Pair::isKeyValid(key))
+					return result.set_error(ResultErrorMessages::EMPTY_KEY);
+
+			using namespace latency_impl_;
+
+			auto &dcontainer  = blob.construct<DataContainer>();
+
+			auto min = std::numeric_limits<double>::max();
+			auto max = std::numeric_limits<double>::min();
+
+			for(auto itk = std::begin(p) + varg; itk != std::end(p); itk += 2){
+				auto const subsystem	= *(itk + 0);
+				auto const id		= from_string<uint64_t>(*(itk + 1));
+
+				const auto *hist = getHistogram(subsystem, id, db, blob);
+
+				if (!hist){
+					dcontainer.push_back({}); // zeroing...
+				}else{
+					auto const &hh = *hist;
+
+					dcontainer.push_back({
+						getPercentileLog(hh, 0.00),
+						getPercentileLog(hh, 0.25),
+						getPercentileLog(hh, 0.50),
+						getPercentileLog(hh, 0.75),
+						getPercentileLog(hh, 1.00)
+					});
+
+					if (dcontainer.back()[0] < min)
+						min = dcontainer.back()[0];
+
+					if (dcontainer.back()[4] > max)
+						max = dcontainer.back()[4];
+				}
+			}
+
+			return process__(dcontainer, min, max, result, blob);
+		}
+
+		using DataContainer = StaticVector<std::array<double, 5>, OutputBlob::SmallContainerSize>;
+
+		static void process__(DataContainer const &dcontainer, double min, double max, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
+			using namespace latency_impl_;
+
+			auto &container  = blob.construct<OutputBlob::SmallContainer>();
+			auto &bcontainer = blob.construct<BoxPlotBufferContainer>();
+
+			for(auto const &data : dcontainer){
+				bcontainer.push_back();
+				auto const sv = box_plot::draw(min, max, data, bcontainer.back());
+				container.push_back(sv);
+			}
+
+			return result.set_container(container);
+		}
+
+	private:
+		constexpr inline static std::string_view cmd__[] = {
+			"latencymboxplothuman",	"LATENCYMBOXPLOTHUMAN"
 		};
 	};
 
@@ -450,36 +632,13 @@ namespace net::worker::commands::Latency{
 			if (p.size() != 3)
 				return result.set_error(ResultErrorMessages::NEED_EXACT_PARAMS_2);
 
-			auto const subsystem = p[1][0];
+			auto const subsystem	= p[1];
+			auto const id		= from_string<uint64_t>(p[2]);
 
 			using namespace latency_impl_;
 
-			switch(subsystem){
-			case SUB_DB[0]:
-			case SUB_DB[1]:
-				{
-					auto const  id   = from_string<uint64_t>(p[2]);
-					const auto *hist = getHistogramDB(id, db);
+			const auto *hist = getHistogram(subsystem, id, db, blob);
 
-					return process__(id, hist, result, blob);
-				}
-
-			case SUB_CMD[0]:
-			case SUB_CMD[1]:
-				{
-					auto const  id   = from_string<uint64_t>(p[2]);
-					const auto hist  = getHistogramCMD(id, blob);
-
-					return process__(id, hist, result, blob);
-				}
-
-			default:
-				// no subsystem selected
-				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
-			}
-		}
-
-		static void process__(uint64_t id, const my_histogram_timer::Timer *hist, Result<Protocol,MemoryManager> &result, OutputBlob &blob){
 			if (!hist)
 				return result.set_error(ResultErrorMessages::INVALID_PARAMETERS);
 			else
@@ -689,11 +848,19 @@ namespace net::worker::commands::Latency{
 			return registerCommands<Protocol, MemoryManager, DBAdapter, RegisterPack,
 				LATENCYCOUNTERS		,
 				LATENCYCOUNT		,
+
 				LATENCYPERCENTILE	,
 				LATENCYMPERCENTILE	,
+				LATENCYMEDIAN		,
+
+				LATENCYBOXPLOT		,
+				LATENCYBOXPLOTHUMAN	,
+				LATENCYMBOXPLOTHUMAN	,
+
 				LATENCYHUMAN		,
 				LATENCYLOG		,
 				LATENCYRESET		,
+
 				LATENCYLIST
 			>(pack);
 		}
